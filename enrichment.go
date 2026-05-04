@@ -37,6 +37,8 @@ func buildImageURL(path *string, serviceCode string) *string {
 	case "mono":
 		clean := strings.ReplaceAll(*path, "adult/", "")
 		url = "https://awsimgsrc.dmm.com/dig/" + clean + ".jpg"
+	case "ebook":
+		url = "https://ebook-assets.dmm.co.jp/" + *path + ".jpg"
 	default:
 		url = "https://pics.dmm.co.jp/" + *path + ".jpg"
 	}
