@@ -1073,12 +1073,19 @@ curl "http://localhost:8080/api/v1/videos/search?maker_id=1001&page_size=100" > 
 - `jacket_full_url`、`jacket_thumb_url` 已自动拼接为可访问的完整URL（根据 `service_code` 使用不同CDN域名）
 - `gallery_thumb_first`、`gallery_thumb_last`、`sample_url` 等字段仍是相对路径，需要配合实际站点前缀使用
 
+| service_code | CDN域名 | 示例 |
+|-------------|---------|------|
+| digital | `awsimgsrc.dmm.com/dig/` | `https://awsimgsrc.dmm.com/dig/digital/video/ssis00001/ssis00001pl.jpg` |
+| mono | `awsimgsrc.dmm.com/dig/`（去掉路径中的 `adult/`） | `https://awsimgsrc.dmm.com/dig/mono/movie/.../xxxpl.jpg` |
+| ebook | `ebook-assets.dmm.co.jp/` | `https://ebook-assets.dmm.co.jp/digital/e-book/b401btmep09106/b401btmep09106pl.jpg` |
+| rental/其他 | `pics.dmm.co.jp/` | `https://pics.dmm.co.jp/mono/movie/.../xxxpl.jpg` |
+
 ### 文本处理
 
 API 会自动对英文文本进行以下处理：
 - **反审查还原**: title_en、comment_en 等英文字段中的审查打码词汇会被还原（如 `R***e` → `Rape`、`F****d` → `Forced`）
 - **番号提取**: 没有 dvd_id 的视频会从标题中自动提取番号
-- **图片URL拼接**: `jacket_full_url`、`jacket_thumb_url` 根据 service_code 自动拼接完整URL（digital/mono 使用不同的CDN域名）
+- **图片URL拼接**: `jacket_full_url`、`jacket_thumb_url` 根据 service_code 自动拼接完整URL
 
 ---
 
