@@ -107,6 +107,11 @@ func getActress(c *gin.Context) {
 }
 
 func getActressVideos(c *gin.Context) {
+	if c.Query("include_supplement") == "1" {
+		getResolvedActressVideos(c)
+		return
+	}
+
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil || id <= 0 {
@@ -192,6 +197,65 @@ func getActressVideos(c *gin.Context) {
 			continue
 		}
 		videos = append(videos, v)
+	}
+
+	for i := range videos {
+		enrichVideoLight(&videos[i])
+	}
+
+	c.JSON(http.StatusOK, PaginatedResponse{
+		Data:       videos,
+		Page:       page,
+		PageSize:   pageSize,
+		TotalCount: totalCount,
+		TotalPages: (totalCount + pageSize - 1) / pageSize,
+	})
+}
+
+func getResolvedActressVideos(c *gin.Context) {
+	idStr := c.Param("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id must be a positive integer"})
+		return
+	}
+
+	page := getQueryInt(c, "page", 1)
+	pageSize := getQueryInt(c, "page_size", 20)
+	serviceCode := c.Query("service_code")
+	year := getQueryInt(c, "year", 0)
+	sortBy := c.Query("sort_by")
+
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	if page < 1 {
+		page = 1
+	}
+
+	unsupported := []string{"maker_id", "maker_name", "category_id", "category_name"}
+	for _, key := range unsupported {
+		if c.Query(key) != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": key + " is not supported with include_supplement=1 in the MVP"})
+			return
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
+	defer cancel()
+
+	repo := newSupplementRepository(pool)
+	videos, totalCount, err := repo.ListResolvedActressVideos(ctx, ResolvedActressVideoQuery{
+		ActressID:   id,
+		Page:        page,
+		PageSize:    pageSize,
+		ServiceCode: serviceCode,
+		Year:        year,
+		SortBy:      sortBy,
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
 	}
 
 	for i := range videos {
