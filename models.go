@@ -2,32 +2,35 @@ package main
 
 // Video represents the main video record
 type Video struct {
-	ContentID      string    `json:"content_id"`
-	DvdID          *string   `json:"dvd_id,omitempty"`
-	TitleEn        *string   `json:"title_en,omitempty"`
-	TitleJa        *string   `json:"title_ja,omitempty"`
-	CommentEn      *string   `json:"comment_en,omitempty"`
-	CommentJa      *string   `json:"comment_ja,omitempty"`
-	RuntimeMins    *int      `json:"runtime_mins,omitempty"`
-	ReleaseDate    *string   `json:"release_date,omitempty"`
-	SampleURL      *string   `json:"sample_url,omitempty"`
-	MakerID        *int      `json:"maker_id,omitempty"`
-	LabelID        *int      `json:"label_id,omitempty"`
-	SeriesID       *int      `json:"series_id,omitempty"`
-	JacketFullURL  *string   `json:"jacket_full_url,omitempty"`
-	JacketThumbURL *string   `json:"jacket_thumb_url,omitempty"`
-	GalleryFirst   *string   `json:"gallery_thumb_first,omitempty"`
-	GalleryLast    *string   `json:"gallery_thumb_last,omitempty"`
-	SiteID         int       `json:"site_id"`
-	ServiceCode    string    `json:"service_code"`
-	Maker          *Maker    `json:"maker,omitempty"`
-	Label          *Label    `json:"label,omitempty"`
-	Series         *Series   `json:"series,omitempty"`
-	Actresses      []Actress `json:"actresses,omitempty"`
-	Categories     []Category `json:"categories,omitempty"`
-	Directors      []Director `json:"directors,omitempty"`
-	Actors         []Actor    `json:"actors,omitempty"`
-	Authors        []Author   `json:"authors,omitempty"`
+	ContentID       string     `json:"content_id"`
+	ResolvedID      string     `json:"resolved_id,omitempty"`
+	CanonicalNumber *string    `json:"canonical_number,omitempty"`
+	DataOrigin      string     `json:"data_origin,omitempty"`
+	DvdID           *string    `json:"dvd_id,omitempty"`
+	TitleEn         *string    `json:"title_en,omitempty"`
+	TitleJa         *string    `json:"title_ja,omitempty"`
+	CommentEn       *string    `json:"comment_en,omitempty"`
+	CommentJa       *string    `json:"comment_ja,omitempty"`
+	RuntimeMins     *int       `json:"runtime_mins,omitempty"`
+	ReleaseDate     *string    `json:"release_date,omitempty"`
+	SampleURL       *string    `json:"sample_url,omitempty"`
+	MakerID         *int       `json:"maker_id,omitempty"`
+	LabelID         *int       `json:"label_id,omitempty"`
+	SeriesID        *int       `json:"series_id,omitempty"`
+	JacketFullURL   *string    `json:"jacket_full_url,omitempty"`
+	JacketThumbURL  *string    `json:"jacket_thumb_url,omitempty"`
+	GalleryFirst    *string    `json:"gallery_thumb_first,omitempty"`
+	GalleryLast     *string    `json:"gallery_thumb_last,omitempty"`
+	SiteID          int        `json:"site_id"`
+	ServiceCode     string     `json:"service_code"`
+	Maker           *Maker     `json:"maker,omitempty"`
+	Label           *Label     `json:"label,omitempty"`
+	Series          *Series    `json:"series,omitempty"`
+	Actresses       []Actress  `json:"actresses,omitempty"`
+	Categories      []Category `json:"categories,omitempty"`
+	Directors       []Director `json:"directors,omitempty"`
+	Actors          []Actor    `json:"actors,omitempty"`
+	Authors         []Author   `json:"authors,omitempty"`
 }
 
 // Actress represents an actress
