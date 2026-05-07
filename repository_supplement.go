@@ -322,6 +322,63 @@ func (r *supplementRepository) RefreshResolvedActress(ctx context.Context, actre
 	}
 
 	_, err = tx.Exec(ctx, `
+		INSERT INTO resolved_videos (
+			resolved_id, primary_content_id, supplement_movie_id, canonical_number, dvd_id,
+			title_en, title_ja, runtime_mins, release_date,
+			jacket_thumb_url, jacket_full_url, sample_url, service_code,
+			data_origin, completeness_score, updated_at
+		)
+		SELECT DISTINCT ON (v.content_id)
+			'r18:' || v.content_id,
+			v.content_id,
+			sm.id,
+			regexp_replace(upper(COALESCE(v.dvd_id, v.content_id)), '[-_[:space:]]', '', 'g'),
+			v.dvd_id,
+			v.title_en,
+			v.title_ja,
+			v.runtime_mins,
+			v.release_date,
+			v.jacket_thumb_url,
+			v.jacket_full_url,
+			v.sample_url,
+			v.service_code,
+			'r18',
+			(CASE WHEN v.title_ja IS NOT NULL OR v.title_en IS NOT NULL THEN 1 ELSE 0 END) +
+			(CASE WHEN v.release_date IS NOT NULL THEN 1 ELSE 0 END) +
+			(CASE WHEN v.jacket_thumb_url IS NOT NULL THEN 1 ELSE 0 END),
+			NOW()
+		FROM supplement_movies sm
+		JOIN derived_video v ON v.content_id = sm.matched_content_id
+		WHERE EXISTS (
+			SELECT 1
+			FROM supplement_movie_actresses sma
+			WHERE sma.supplement_movie_id = sm.id
+			  AND sma.local_actress_id = $1
+		)
+		  AND sm.matched_content_id IS NOT NULL
+		ORDER BY v.content_id, sm.id
+		ON CONFLICT (resolved_id) DO UPDATE SET
+			primary_content_id = EXCLUDED.primary_content_id,
+			supplement_movie_id = COALESCE(resolved_videos.supplement_movie_id, EXCLUDED.supplement_movie_id),
+			canonical_number = EXCLUDED.canonical_number,
+			dvd_id = EXCLUDED.dvd_id,
+			title_en = EXCLUDED.title_en,
+			title_ja = EXCLUDED.title_ja,
+			runtime_mins = EXCLUDED.runtime_mins,
+			release_date = EXCLUDED.release_date,
+			jacket_thumb_url = EXCLUDED.jacket_thumb_url,
+			jacket_full_url = EXCLUDED.jacket_full_url,
+			sample_url = EXCLUDED.sample_url,
+			service_code = EXCLUDED.service_code,
+			data_origin = EXCLUDED.data_origin,
+			completeness_score = EXCLUDED.completeness_score,
+			updated_at = NOW()
+	`, actressID)
+	if err != nil {
+		return 0, err
+	}
+
+	_, err = tx.Exec(ctx, `
 		INSERT INTO resolved_video_actresses (resolved_id, local_actress_id, actress_name, ordinality, source)
 		SELECT DISTINCT ON (sm.matched_content_id, sma.source, sma.actress_name)
 			'r18:' || sm.matched_content_id,
