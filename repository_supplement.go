@@ -323,6 +323,27 @@ func (r *supplementRepository) RefreshResolvedActress(ctx context.Context, actre
 
 	_, err = tx.Exec(ctx, `
 		INSERT INTO resolved_video_actresses (resolved_id, local_actress_id, actress_name, ordinality, source)
+		SELECT DISTINCT ON (sm.matched_content_id, sma.source, sma.actress_name)
+			'r18:' || sm.matched_content_id,
+			sma.local_actress_id,
+			sma.actress_name,
+			sma.ordinality,
+			sma.source
+		FROM supplement_movies sm
+		JOIN supplement_movie_actresses sma ON sma.supplement_movie_id = sm.id
+		WHERE sma.local_actress_id = $1
+		  AND sm.matched_content_id IS NOT NULL
+		ORDER BY sm.matched_content_id, sma.source, sma.actress_name, sma.ordinality NULLS LAST
+		ON CONFLICT (resolved_id, source, actress_name) DO UPDATE SET
+			local_actress_id = EXCLUDED.local_actress_id,
+			ordinality = EXCLUDED.ordinality
+	`, actressID)
+	if err != nil {
+		return 0, err
+	}
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO resolved_video_actresses (resolved_id, local_actress_id, actress_name, ordinality, source)
 		SELECT DISTINCT ON (sm.id, sma.source, sma.actress_name)
 			'supp:' || sm.id::text,
 			sma.local_actress_id,
