@@ -54,6 +54,9 @@ func main() {
 	r.GET("/api/v1/actresses/:id/videos", getActressVideos)
 	r.POST("/api/v1/actresses/batch_videos", batchActressVideos)
 
+	// Supplement endpoints
+	r.POST("/api/v1/supplement/actresses/:id/filmography", supplementActressFilmography)
+
 	// Auxiliary data endpoints
 	r.GET("/api/v1/makers", listMakers)
 	r.GET("/api/v1/labels", listLabels)
