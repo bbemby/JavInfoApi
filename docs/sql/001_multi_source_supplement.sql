@@ -1,0 +1,184 @@
+-- Multi-source supplement MVP schema.
+-- r18.dev derived_* tables remain read-only inputs.
+
+CREATE TABLE IF NOT EXISTS source_fetch_jobs (
+    id BIGSERIAL PRIMARY KEY,
+    source TEXT NOT NULL,
+    job_type TEXT NOT NULL,
+    local_actress_id INTEGER,
+    source_actor_id TEXT,
+    source_actor_name TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    started_at TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ,
+    last_error TEXT,
+    total_found INTEGER NOT NULL DEFAULT 0,
+    inserted_count INTEGER NOT NULL DEFAULT 0,
+    updated_count INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_source_fetch_jobs_actor
+    ON source_fetch_jobs(source, job_type, local_actress_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS source_filmography_items (
+    id BIGSERIAL PRIMARY KEY,
+    source TEXT NOT NULL,
+    local_actress_id INTEGER,
+    source_actor_id TEXT,
+    source_actor_name TEXT,
+    source_movie_id TEXT NOT NULL,
+    source_url TEXT,
+    raw_number TEXT,
+    normalized_number TEXT,
+    title TEXT,
+    release_date DATE,
+    actor_names TEXT[] NOT NULL DEFAULT '{}',
+    raw_data JSONB,
+    fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (source, source_actor_id, source_movie_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_source_filmography_local_actress
+    ON source_filmography_items(local_actress_id);
+
+CREATE INDEX IF NOT EXISTS idx_source_filmography_normalized_number
+    ON source_filmography_items(normalized_number);
+
+CREATE TABLE IF NOT EXISTS source_movie_details (
+    id BIGSERIAL PRIMARY KEY,
+    source TEXT NOT NULL,
+    source_movie_id TEXT NOT NULL,
+    source_url TEXT,
+    raw_number TEXT,
+    normalized_number TEXT,
+    title TEXT,
+    release_date DATE,
+    runtime_mins INTEGER,
+    cover_url TEXT,
+    maker_name TEXT,
+    label_name TEXT,
+    series_name TEXT,
+    genres TEXT[] NOT NULL DEFAULT '{}',
+    actor_names TEXT[] NOT NULL DEFAULT '{}',
+    sample_image_urls TEXT[] NOT NULL DEFAULT '{}',
+    raw_data JSONB,
+    fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (source, source_movie_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_source_movie_details_normalized_number
+    ON source_movie_details(normalized_number);
+
+CREATE TABLE IF NOT EXISTS supplement_movies (
+    id BIGSERIAL PRIMARY KEY,
+    canonical_number TEXT,
+    title TEXT,
+    release_date DATE,
+    cover_url TEXT,
+    matched_content_id TEXT,
+    status TEXT NOT NULL DEFAULT 'candidate',
+    confidence NUMERIC(4, 3) NOT NULL DEFAULT 0.500,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_supplement_movies_canonical_number
+    ON supplement_movies(canonical_number)
+    WHERE canonical_number IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_supplement_movies_matched_content_id
+    ON supplement_movies(matched_content_id);
+
+CREATE TABLE IF NOT EXISTS supplement_movie_identities (
+    id BIGSERIAL PRIMARY KEY,
+    supplement_movie_id BIGINT NOT NULL REFERENCES supplement_movies(id) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    source_movie_id TEXT NOT NULL,
+    source_product_id TEXT,
+    source_url TEXT,
+    raw_number TEXT,
+    normalized_number TEXT,
+    confidence NUMERIC(4, 3) NOT NULL DEFAULT 0.500,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (source, source_movie_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplement_identities_number
+    ON supplement_movie_identities(normalized_number);
+
+CREATE TABLE IF NOT EXISTS supplement_movie_actresses (
+    id BIGSERIAL PRIMARY KEY,
+    supplement_movie_id BIGINT NOT NULL REFERENCES supplement_movies(id) ON DELETE CASCADE,
+    local_actress_id INTEGER,
+    source TEXT NOT NULL,
+    source_actor_id TEXT,
+    actress_name TEXT NOT NULL,
+    ordinality INTEGER,
+    actor_identity_key TEXT GENERATED ALWAYS AS (COALESCE(source_actor_id, actress_name)) STORED,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (supplement_movie_id, source, actor_identity_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplement_actresses_local_actress
+    ON supplement_movie_actresses(local_actress_id);
+
+CREATE TABLE IF NOT EXISTS supplement_movie_field_values (
+    id BIGSERIAL PRIMARY KEY,
+    supplement_movie_id BIGINT NOT NULL REFERENCES supplement_movies(id) ON DELETE CASCADE,
+    field_name TEXT NOT NULL,
+    field_value TEXT NOT NULL,
+    source TEXT NOT NULL,
+    confidence NUMERIC(4, 3) NOT NULL DEFAULT 0.500,
+    fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (supplement_movie_id, field_name, source)
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplement_field_values_movie_field
+    ON supplement_movie_field_values(supplement_movie_id, field_name);
+
+CREATE TABLE IF NOT EXISTS resolved_videos (
+    resolved_id TEXT PRIMARY KEY,
+    primary_content_id TEXT,
+    supplement_movie_id BIGINT,
+    canonical_number TEXT,
+    dvd_id TEXT,
+    title_en TEXT,
+    title_ja TEXT,
+    runtime_mins INTEGER,
+    release_date DATE,
+    jacket_thumb_url TEXT,
+    jacket_full_url TEXT,
+    sample_url TEXT,
+    maker_name TEXT,
+    label_name TEXT,
+    series_name TEXT,
+    service_code TEXT,
+    data_origin TEXT NOT NULL,
+    completeness_score INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_resolved_videos_content_id
+    ON resolved_videos(primary_content_id);
+
+CREATE INDEX IF NOT EXISTS idx_resolved_videos_supplement_movie
+    ON resolved_videos(supplement_movie_id);
+
+CREATE INDEX IF NOT EXISTS idx_resolved_videos_release_date
+    ON resolved_videos(release_date DESC NULLS LAST, resolved_id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_resolved_videos_canonical_number
+    ON resolved_videos(canonical_number);
+
+CREATE TABLE IF NOT EXISTS resolved_video_actresses (
+    resolved_id TEXT NOT NULL REFERENCES resolved_videos(resolved_id) ON DELETE CASCADE,
+    local_actress_id INTEGER,
+    actress_name TEXT NOT NULL,
+    ordinality INTEGER,
+    source TEXT NOT NULL,
+    PRIMARY KEY (resolved_id, source, actress_name)
+);
+
+CREATE INDEX IF NOT EXISTS idx_resolved_video_actresses_local_actress
+    ON resolved_video_actresses(local_actress_id, resolved_id);
