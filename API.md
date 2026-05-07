@@ -179,6 +179,16 @@
 | content_id | varchar | 视频ID |
 | author_id | integer | 作者ID |
 
+### supplement / resolved tables
+
+JavInfoApi can optionally use a multi-source supplement layer. r18.dev `derived_*` tables remain read-only. Supplement data flows through:
+
+| Layer | Tables | Purpose |
+|------|--------|---------|
+| source | `source_fetch_jobs`, `source_filmography_items`, `source_movie_details` | Stores what each external source returned |
+| supplement canonical | `supplement_movies`, `supplement_movie_identities`, `supplement_movie_actresses`, `supplement_movie_field_values` | Resolves whether source records refer to the same movie |
+| resolved | `resolved_videos`, `resolved_video_actresses` | Materialized API query layer for stable sorting and pagination |
+
 ---
 
 ## 通用说明
@@ -513,10 +523,17 @@ curl "http://localhost:8080/api/v1/actresses/12345"
 | category_id | int | 否 | 分类ID（精确匹配，优先于 category_name） | `category_id=4024` |
 | category_name | string | 否 | 分类名称（模糊匹配） | `category_name=Amateur` |
 | sort_by | string | 否 | 排序字段及方向，格式：field:dir | `sort_by=release_date:asc` |
+| include_supplement | string | 否 | 传 `1` 时查询 resolved 物化层，返回 r18.dev + supplement 影片 | `include_supplement=1` |
 
 **说明**:
 - 默认按 release_date 降序排序
 - `sort_by` 支持字段：release_date、content_id、dvd_id、title_en、title_ja、runtime_mins
+- 当 `include_supplement=1` 时，查询 resolved 物化层。响应中的影片可能包含：
+  - `data_origin: "r18"` — r18.dev 主库影片；
+  - `data_origin: "supplement"` — 仅存在于补充层的影片；
+  - `resolved_id` — resolved 层唯一 ID；
+  - `canonical_number` — 补充层归一化番号。
+- MVP 阶段 `include_supplement=1` 支持 `page`、`page_size`、`service_code`、`year`、`sort_by`。`maker_id`、`maker_name`、`category_id`、`category_name` 会返回 `400`。
 
 **示例**:
 ```bash
@@ -537,7 +554,38 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 
 ---
 
-#### 9. 批量获取演员作品
+#### 9. 补全演员作品列表
+
+**接口**: `POST /api/v1/supplement/actresses/{id}/filmography`
+
+**描述**: 从外部 filmography provider 拉取指定演员的作品列表，写入 source/supplement 表，并刷新该演员的 resolved 影片列表。
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| id | int | 是 | 演员ID（路径参数） | |
+| source | string | 否 | 补全来源，MVP 仅支持 `avbase` | `source=avbase` |
+
+**响应示例**:
+
+```json
+{
+  "actress_id": 12345,
+  "actress_name": "糸井瑠花",
+  "source": "avbase",
+  "total_found": 112,
+  "source_inserted": 112,
+  "source_updated": 0,
+  "supplement_created": 45,
+  "matched_r18": 67,
+  "resolved_refreshed": 112
+}
+```
+
+---
+
+#### 10. 批量获取演员作品
 
 **接口**: `POST /api/v1/actresses/batch_videos`
 
@@ -569,7 +617,7 @@ curl -X POST "http://localhost:8080/api/v1/actresses/batch_videos" \
 
 ---
 
-#### 10. 厂商列表
+#### 11. 厂商列表
 
 **接口**: `GET /api/v1/makers`
 
@@ -599,7 +647,7 @@ curl "http://localhost:8080/api/v1/makers?q=SOD"
 
 ---
 
-#### 11. 品牌列表
+#### 12. 品牌列表
 
 **接口**: `GET /api/v1/labels`
 
@@ -627,7 +675,7 @@ curl "http://localhost:8080/api/v1/labels?q=SOD"
 
 ---
 
-#### 12. 系列列表
+#### 13. 系列列表
 
 **接口**: `GET /api/v1/series`
 
@@ -655,7 +703,7 @@ curl "http://localhost:8080/api/v1/series?q=Tokyo"
 
 ---
 
-#### 13. 题材分类列表
+#### 14. 题材分类列表
 
 **接口**: `GET /api/v1/categories`
 
@@ -683,7 +731,7 @@ curl "http://localhost:8080/api/v1/categories?q=Amateur"
 
 ---
 
-#### 14. 导演列表
+#### 15. 导演列表
 
 **接口**: `GET /api/v1/directors`
 
@@ -709,7 +757,7 @@ curl "http://localhost:8080/api/v1/directors?q=松田"
 
 ---
 
-#### 15. 男演员列表
+#### 16. 男演员列表
 
 **接口**: `GET /api/v1/actors`
 
@@ -735,7 +783,7 @@ curl "http://localhost:8080/api/v1/actors?q=田中"
 
 ---
 
-#### 16. 作者列表
+#### 17. 作者列表
 
 **接口**: `GET /api/v1/authors`
 
@@ -761,7 +809,7 @@ curl "http://localhost:8080/api/v1/authors?q=西條"
 
 ---
 
-#### 17. 题材分类统计
+#### 18. 题材分类统计
 
 **接口**: `GET /api/v1/categories/stats`
 
@@ -802,7 +850,7 @@ curl "http://localhost:8080/api/v1/categories/stats"
 
 ---
 
-#### 18. 统计数据
+#### 19. 统计数据
 
 **接口**: `GET /api/v1/stats`
 
@@ -828,7 +876,7 @@ curl "http://localhost:8080/api/v1/stats"
 
 ---
 
-#### 19. 健康检查
+#### 20. 健康检查
 
 **接口**: `GET /health`
 
