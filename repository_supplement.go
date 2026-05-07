@@ -134,10 +134,42 @@ func (r *supplementRepository) ResolveFilmographyItem(ctx context.Context, item 
 		}
 	}
 
+	if err := upsertSupplementFieldValues(ctx, tx, supplementID, item, confidence); err != nil {
+		return ResolveOutcome{}, err
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return ResolveOutcome{}, err
 	}
 	return ResolveOutcome{SupplementMovieID: supplementID, CreatedSupplement: created, MatchedContentID: matchedContentID}, nil
+}
+
+func upsertSupplementFieldValues(ctx context.Context, tx pgx.Tx, supplementID int64, item FilmographyItem, confidence float64) error {
+	fields := map[string]string{
+		"title":             item.Title,
+		"raw_number":        item.RawNumber,
+		"normalized_number": item.NormalizedNumber,
+		"source_url":        item.SourceURL,
+	}
+	if item.ReleaseDate != nil {
+		fields["release_date"] = item.ReleaseDate.Format("2006-01-02")
+	}
+	for fieldName, fieldValue := range fields {
+		if strings.TrimSpace(fieldValue) == "" {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO supplement_movie_field_values (supplement_movie_id, field_name, field_value, source, confidence, fetched_at)
+			VALUES ($1,$2,$3,$4,$5,NOW())
+			ON CONFLICT (supplement_movie_id, field_name, source) DO UPDATE SET
+				field_value = EXCLUDED.field_value,
+				confidence = GREATEST(supplement_movie_field_values.confidence, EXCLUDED.confidence),
+				fetched_at = NOW()
+		`, supplementID, fieldName, fieldValue, item.Source, confidence); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func findR18ContentID(ctx context.Context, tx pgx.Tx, normalizedNumber string) (string, error) {
@@ -306,7 +338,7 @@ func (r *supplementRepository) RefreshResolvedActress(ctx context.Context, actre
 	}
 
 	var refreshed int
-	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM resolved_video_actresses WHERE local_actress_id = $1`, actressID).Scan(&refreshed); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT COUNT(DISTINCT resolved_id) FROM resolved_video_actresses WHERE local_actress_id = $1`, actressID).Scan(&refreshed); err != nil {
 		return 0, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -332,7 +364,11 @@ func (r *supplementRepository) ListResolvedActressVideos(ctx context.Context, q 
 	}
 
 	var totalCount int
-	countQuery := `SELECT COUNT(*) FROM resolved_video_actresses rva JOIN resolved_videos rv ON rv.resolved_id = rva.resolved_id ` + whereClause
+	countQuery := `
+		SELECT COUNT(DISTINCT rv.resolved_id)
+		FROM resolved_video_actresses rva
+		JOIN resolved_videos rv ON rv.resolved_id = rva.resolved_id
+	` + whereClause
 	if err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&totalCount); err != nil {
 		return nil, 0, err
 	}
@@ -344,9 +380,14 @@ func (r *supplementRepository) ListResolvedActressVideos(ctx context.Context, q 
 		SELECT rv.resolved_id, rv.primary_content_id, rv.dvd_id, rv.canonical_number,
 		       rv.title_en, rv.title_ja, rv.runtime_mins, rv.release_date,
 		       rv.jacket_thumb_url, rv.service_code, rv.data_origin
-		FROM resolved_video_actresses rva
-		JOIN resolved_videos rv ON rv.resolved_id = rva.resolved_id
-		%s
+		FROM (
+			SELECT DISTINCT rv.resolved_id, rv.primary_content_id, rv.dvd_id, rv.canonical_number,
+			       rv.title_en, rv.title_ja, rv.runtime_mins, rv.release_date,
+			       rv.jacket_thumb_url, rv.service_code, rv.data_origin
+			FROM resolved_video_actresses rva
+			JOIN resolved_videos rv ON rv.resolved_id = rva.resolved_id
+			%s
+		) rv
 		%s
 		LIMIT $%d OFFSET $%d
 	`, whereClause, orderClause, argIndex, argIndex+1), args...)

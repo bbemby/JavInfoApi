@@ -17,6 +17,12 @@ import (
 
 const avbaseSourceName = "avbase"
 
+const (
+	avbasePageSize            = 30
+	avbaseMaxFilmographyItems = 3000
+	avbaseMaxResponseBytes    = 10 << 20
+)
+
 var nextDataScriptRE = regexp.MustCompile(`(?s)<script[^>]+id=["']__NEXT_DATA__["'][^>]*>(.*?)</script>`)
 
 type AVBaseClient struct {
@@ -51,7 +57,10 @@ func (c *AVBaseClient) GetAllTalentFilmography(ctx context.Context, name string)
 		return nil, err
 	}
 	items := c.convertTalentResponse(first)
-	totalPages := (first.PageProps.Total + 29) / 30
+	if first.PageProps.Total > avbaseMaxFilmographyItems {
+		return nil, fmt.Errorf("avbase filmography too large: %d", first.PageProps.Total)
+	}
+	totalPages := (first.PageProps.Total + avbasePageSize - 1) / avbasePageSize
 	for page := 2; page <= totalPages; page++ {
 		resp, err := c.getTalentFilmographyPage(ctx, name, page)
 		if err != nil {
@@ -96,17 +105,20 @@ func (c *AVBaseClient) getBuildID(ctx context.Context) (string, error) {
 	return data.BuildID, nil
 }
 
-func (c *AVBaseClient) getTalentFilmographyPage(ctx context.Context, name string, page int) (*avbaseTalentResponse, error) {
-	buildID, err := c.getBuildID(ctx)
-	if err != nil {
-		return nil, err
-	}
-	apiURL := c.baseURL + "_next/data/" + url.PathEscape(buildID) + "/talents/" + url.PathEscape(name) + ".json"
-	if page > 1 {
-		apiURL += "?page=" + strconv.Itoa(page)
-	}
+type avbaseStaleBuildError struct {
+	status string
+}
 
-	body, err := c.get(ctx, apiURL)
+func (e avbaseStaleBuildError) Error() string {
+	return "avbase request failed: " + e.status
+}
+
+func (c *AVBaseClient) getTalentFilmographyPage(ctx context.Context, name string, page int) (*avbaseTalentResponse, error) {
+	body, err := c.getTalentFilmographyPageBody(ctx, name, page)
+	if _, ok := err.(avbaseStaleBuildError); ok {
+		c.clearBuildID()
+		body, err = c.getTalentFilmographyPageBody(ctx, name, page)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -115,6 +127,25 @@ func (c *AVBaseClient) getTalentFilmographyPage(ctx context.Context, name string
 		return nil, err
 	}
 	return &resp, nil
+}
+
+func (c *AVBaseClient) getTalentFilmographyPageBody(ctx context.Context, name string, page int) ([]byte, error) {
+	buildID, err := c.getBuildID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	apiURL := c.baseURL + "_next/data/" + url.PathEscape(buildID) + "/talents/" + url.PathEscape(name) + ".json"
+	if page > 1 {
+		apiURL += "?page=" + strconv.Itoa(page)
+	}
+	return c.get(ctx, apiURL)
+}
+
+func (c *AVBaseClient) clearBuildID() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.cachedBuildID = ""
+	c.buildIDUntil = time.Time{}
 }
 
 func (c *AVBaseClient) get(ctx context.Context, rawURL string) ([]byte, error) {
@@ -132,9 +163,19 @@ func (c *AVBaseClient) get(ctx context.Context, rawURL string) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if resp.StatusCode == http.StatusNotFound && strings.Contains(rawURL, "/_next/data/") {
+			return nil, avbaseStaleBuildError{status: resp.Status}
+		}
 		return nil, fmt.Errorf("avbase request failed: %s", resp.Status)
 	}
-	return io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, avbaseMaxResponseBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > avbaseMaxResponseBytes {
+		return nil, fmt.Errorf("avbase response too large")
+	}
+	return body, nil
 }
 
 func (c *AVBaseClient) convertTalentResponse(resp *avbaseTalentResponse) []FilmographyItem {

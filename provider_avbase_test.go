@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAVBaseGetAllTalentFilmography(t *testing.T) {
@@ -48,5 +50,68 @@ func TestAVBaseGetAllTalentFilmography(t *testing.T) {
 	}
 	if items[1].SourceMovieID != "s1:SSIS-123" || items[1].NormalizedNumber != "SSIS123" {
 		t.Fatalf("unexpected second item: %+v", items[1])
+	}
+}
+
+func TestAVBaseGetAllTalentFilmographyRejectsExcessiveTotal(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/":
+			_, _ = w.Write([]byte(`<script id="__NEXT_DATA__" type="application/json">{"buildId":"build123"}</script>`))
+		case strings.HasPrefix(r.URL.Path, "/_next/data/build123/talents/"):
+			_, _ = w.Write([]byte(fmt.Sprintf(`{"pageProps":{"talent":{"id":1,"name":"name"},"works":[],"total":%d,"page":1}}`, avbaseMaxFilmographyItems+1)))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client := NewAVBaseClientWithBaseURL(server.URL + "/")
+	_, err := client.GetAllTalentFilmography(context.Background(), "name")
+	if err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("err = %v, want too large error", err)
+	}
+}
+
+func TestAVBaseGetAllTalentFilmographyRefreshesStaleBuildID(t *testing.T) {
+	buildID := "oldbuild"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/":
+			_, _ = w.Write([]byte(fmt.Sprintf(`<script id="__NEXT_DATA__" type="application/json">{"buildId":"%s"}</script>`, buildID)))
+		case strings.HasPrefix(r.URL.Path, "/_next/data/oldbuild/talents/"):
+			http.NotFound(w, r)
+		case strings.HasPrefix(r.URL.Path, "/_next/data/newbuild/talents/"):
+			_, _ = w.Write([]byte(`{"pageProps":{"talent":{"id":1,"name":"name"},"works":[{"id":1,"prefix":"abp","work_id":"001","title":"ok","min_date":"2024-01-02","actors":[]}],"total":1,"page":1}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client := NewAVBaseClientWithBaseURL(server.URL + "/")
+	client.cachedBuildID = "oldbuild"
+	client.buildIDUntil = time.Now().Add(2 * time.Hour)
+	buildID = "newbuild"
+
+	items, err := client.GetAllTalentFilmography(context.Background(), "name")
+	if err != nil {
+		t.Fatalf("GetAllTalentFilmography returned error: %v", err)
+	}
+	if len(items) != 1 || items[0].Title != "ok" {
+		t.Fatalf("items = %+v, want refreshed newbuild item", items)
+	}
+}
+
+func TestAVBaseGetRejectsOversizedResponse(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(strings.Repeat("x", avbaseMaxResponseBytes+1)))
+	}))
+	defer server.Close()
+
+	client := NewAVBaseClientWithBaseURL(server.URL + "/")
+	_, err := client.get(context.Background(), server.URL+"/")
+	if err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("err = %v, want too large error", err)
 	}
 }
