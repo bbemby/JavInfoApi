@@ -8,18 +8,33 @@ CREATE TABLE IF NOT EXISTS source_fetch_jobs (
     local_actress_id INTEGER,
     source_actor_id TEXT,
     source_actor_name TEXT,
-    status TEXT NOT NULL DEFAULT 'pending',
+    status TEXT NOT NULL DEFAULT 'queued',
     started_at TIMESTAMPTZ,
     finished_at TIMESTAMPTZ,
     last_error TEXT,
     total_found INTEGER NOT NULL DEFAULT 0,
     inserted_count INTEGER NOT NULL DEFAULT 0,
     updated_count INTEGER NOT NULL DEFAULT 0,
+    supplement_created INTEGER NOT NULL DEFAULT 0,
+    matched_r18 INTEGER NOT NULL DEFAULT 0,
+    resolved_refreshed INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE source_fetch_jobs
+    ADD COLUMN IF NOT EXISTS supplement_created INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS matched_r18 INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS resolved_refreshed INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE source_fetch_jobs
+    ALTER COLUMN status SET DEFAULT 'queued';
+
 CREATE INDEX IF NOT EXISTS idx_source_fetch_jobs_actor
     ON source_fetch_jobs(source, job_type, local_actress_id, created_at DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_source_fetch_jobs_active_actress
+    ON source_fetch_jobs(source, job_type, local_actress_id)
+    WHERE status IN ('queued', 'running') AND local_actress_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS source_filmography_items (
     id BIGSERIAL PRIMARY KEY,

@@ -521,6 +521,358 @@ func scanResolvedVideoRow(row pgx.Row) (Video, error) {
 	return v, nil
 }
 
+func (r *supplementRepository) CreateSupplementJob(ctx context.Context, source, jobType string, actressID int) (SupplementJob, bool, error) {
+	if existing, err := r.GetActiveSupplementJob(ctx, source, jobType, actressID); err == nil {
+		return existing, true, nil
+	} else if err != pgx.ErrNoRows {
+		return SupplementJob{}, false, err
+	}
+
+	job, err := scanSupplementJob(r.pool.QueryRow(ctx, `
+		INSERT INTO source_fetch_jobs (source, job_type, local_actress_id, status, created_at)
+		VALUES ($1,$2,$3,'queued',NOW())
+		RETURNING id, source, job_type, local_actress_id, source_actor_id, source_actor_name,
+			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
+			supplement_created, matched_r18, resolved_refreshed, created_at
+	`, source, jobType, actressID))
+	if err != nil {
+		if existing, existingErr := r.GetActiveSupplementJob(ctx, source, jobType, actressID); existingErr == nil {
+			return existing, true, nil
+		}
+	}
+	return job, false, err
+}
+
+func (r *supplementRepository) GetActiveSupplementJob(ctx context.Context, source, jobType string, actressID int) (SupplementJob, error) {
+	return scanSupplementJob(r.pool.QueryRow(ctx, `
+		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name,
+			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
+			supplement_created, matched_r18, resolved_refreshed, created_at
+		FROM source_fetch_jobs
+		WHERE source = $1 AND job_type = $2 AND local_actress_id = $3 AND status IN ('queued', 'running')
+		ORDER BY created_at DESC, id DESC
+		LIMIT 1
+	`, source, jobType, actressID))
+}
+
+func (r *supplementRepository) MarkSupplementJobRunning(ctx context.Context, jobID int64) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE source_fetch_jobs
+		SET status = 'running', started_at = COALESCE(started_at, NOW()), last_error = NULL
+		WHERE id = $1
+	`, jobID)
+	return err
+}
+
+func (r *supplementRepository) MarkSupplementJobSucceeded(ctx context.Context, jobID int64, result *SupplementFilmographyResult) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE source_fetch_jobs
+		SET status = 'succeeded', finished_at = NOW(), source_actor_name = $2,
+			total_found = $3, inserted_count = $4, updated_count = $5,
+			supplement_created = $6, matched_r18 = $7, resolved_refreshed = $8, last_error = NULL
+		WHERE id = $1
+	`, jobID, result.ActressName, result.TotalFound, result.SourceInserted, result.SourceUpdated,
+		result.SupplementCreated, result.MatchedR18, result.ResolvedRefreshed)
+	return err
+}
+
+func (r *supplementRepository) MarkSupplementJobFailed(ctx context.Context, jobID int64, jobErr error) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE source_fetch_jobs
+		SET status = 'failed', finished_at = NOW(), last_error = $2
+		WHERE id = $1
+	`, jobID, truncateString(jobErr.Error(), 4000))
+	return err
+}
+
+func (r *supplementRepository) MarkStaleActiveSupplementJobsFailed(ctx context.Context, olderThan time.Duration) (int, error) {
+	result, err := r.pool.Exec(ctx, `
+		UPDATE source_fetch_jobs
+		SET status = 'failed', finished_at = NOW(), last_error = 'stale active supplement job recovered'
+		WHERE status IN ('queued', 'running') AND created_at < NOW() - ($1 * INTERVAL '1 second')
+	`, int64(olderThan.Seconds()))
+	if err != nil {
+		return 0, err
+	}
+	return int(result.RowsAffected()), nil
+}
+
+func (r *supplementRepository) MarkSupplementJobCanceled(ctx context.Context, jobID int64) error {
+	result, err := r.pool.Exec(ctx, `
+		UPDATE source_fetch_jobs
+		SET status = 'failed', finished_at = NOW(), last_error = 'canceled by supplement admin'
+		WHERE id = $1 AND status IN ('queued', 'running')
+	`, jobID)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return nil
+}
+
+func (r *supplementRepository) GetSupplementJob(ctx context.Context, jobID int64) (SupplementJob, error) {
+	return scanSupplementJob(r.pool.QueryRow(ctx, `
+		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name,
+			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
+			supplement_created, matched_r18, resolved_refreshed, created_at
+		FROM source_fetch_jobs
+		WHERE id = $1
+	`, jobID))
+}
+
+func (r *supplementRepository) ListSupplementJobs(ctx context.Context, q SupplementJobQuery) ([]SupplementJob, int, error) {
+	whereClause := "WHERE 1=1"
+	args := []interface{}{}
+	argIndex := 1
+	if q.Source != "" {
+		whereClause += fmt.Sprintf(" AND source = $%d", argIndex)
+		args = append(args, q.Source)
+		argIndex++
+	}
+	if q.Status != "" {
+		whereClause += fmt.Sprintf(" AND status = $%d", argIndex)
+		args = append(args, q.Status)
+		argIndex++
+	}
+	if q.LocalActressID > 0 {
+		whereClause += fmt.Sprintf(" AND local_actress_id = $%d", argIndex)
+		args = append(args, q.LocalActressID)
+		argIndex++
+	}
+
+	var totalCount int
+	if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM source_fetch_jobs "+whereClause, args...).Scan(&totalCount); err != nil {
+		return nil, 0, err
+	}
+
+	offset := (q.Page - 1) * q.PageSize
+	args = append(args, q.PageSize, offset)
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name,
+			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
+			supplement_created, matched_r18, resolved_refreshed, created_at
+		FROM source_fetch_jobs
+		%s
+		ORDER BY created_at DESC, id DESC
+		LIMIT $%d OFFSET $%d
+	`, whereClause, argIndex, argIndex+1), args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	jobs := []SupplementJob{}
+	for rows.Next() {
+		job, err := scanSupplementJob(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		jobs = append(jobs, job)
+	}
+	return jobs, totalCount, rows.Err()
+}
+
+func (r *supplementRepository) GetSupplementActressStatus(ctx context.Context, actressID int, source string) (SupplementActressStatus, error) {
+	status := SupplementActressStatus{ActressID: actressID, Source: source}
+
+	lastJob, err := scanSupplementJob(r.pool.QueryRow(ctx, `
+		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name,
+			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
+			supplement_created, matched_r18, resolved_refreshed, created_at
+		FROM source_fetch_jobs
+		WHERE local_actress_id = $1 AND source = $2 AND job_type = 'actress_filmography'
+		ORDER BY created_at DESC, id DESC
+		LIMIT 1
+	`, actressID, source))
+	if err != nil && err != pgx.ErrNoRows {
+		return status, err
+	}
+	if err == nil {
+		status.LastJob = &lastJob
+	}
+
+	if err := r.pool.QueryRow(ctx, `
+		SELECT COUNT(*), MAX(fetched_at)
+		FROM source_filmography_items
+		WHERE local_actress_id = $1 AND source = $2
+	`, actressID, source).Scan(&status.SourceItems, &status.LastFetchedAt); err != nil {
+		return status, err
+	}
+
+	if err := r.pool.QueryRow(ctx, `
+		SELECT
+			COUNT(DISTINCT sm.id),
+			COUNT(DISTINCT sm.id) FILTER (WHERE sm.matched_content_id IS NOT NULL),
+			COUNT(DISTINCT sm.id) FILTER (WHERE sm.matched_content_id IS NULL)
+		FROM supplement_movies sm
+		JOIN supplement_movie_actresses sma ON sma.supplement_movie_id = sm.id
+		WHERE sma.local_actress_id = $1 AND sma.source = $2
+	`, actressID, source).Scan(&status.SupplementMovies, &status.MatchedR18, &status.SupplementOnly); err != nil {
+		return status, err
+	}
+
+	if err := r.pool.QueryRow(ctx, `
+		SELECT COUNT(DISTINCT resolved_id)
+		FROM resolved_video_actresses
+		WHERE local_actress_id = $1
+	`, actressID).Scan(&status.ResolvedVideos); err != nil {
+		return status, err
+	}
+
+	return status, nil
+}
+
+func (r *supplementRepository) ListSupplementMovies(ctx context.Context, q SupplementMovieQuery) ([]SupplementMovieSummary, int, error) {
+	whereClause := "WHERE 1=1"
+	args := []interface{}{}
+	argIndex := 1
+	if q.Matched != nil {
+		if *q.Matched {
+			whereClause += " AND sm.matched_content_id IS NOT NULL"
+		} else {
+			whereClause += " AND sm.matched_content_id IS NULL"
+		}
+	}
+	if q.Source != "" {
+		whereClause += fmt.Sprintf(" AND smi.source = $%d", argIndex)
+		args = append(args, q.Source)
+		argIndex++
+	}
+	if q.LocalActressID > 0 {
+		whereClause += fmt.Sprintf(" AND sma.local_actress_id = $%d", argIndex)
+		args = append(args, q.LocalActressID)
+		argIndex++
+	}
+	if q.Q != "" {
+		whereClause += fmt.Sprintf(" AND (sm.canonical_number ILIKE $%d OR sm.title ILIKE $%d OR sm.matched_content_id ILIKE $%d OR smi.source_movie_id ILIKE $%d)", argIndex, argIndex, argIndex, argIndex)
+		args = append(args, "%"+q.Q+"%")
+		argIndex++
+	}
+
+	var totalCount int
+	countQuery := `
+		SELECT COUNT(DISTINCT sm.id)
+		FROM supplement_movies sm
+		LEFT JOIN supplement_movie_identities smi ON smi.supplement_movie_id = sm.id
+		LEFT JOIN supplement_movie_actresses sma ON sma.supplement_movie_id = sm.id
+	` + whereClause
+	if err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&totalCount); err != nil {
+		return nil, 0, err
+	}
+
+	offset := (q.Page - 1) * q.PageSize
+	args = append(args, q.PageSize, offset)
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+		SELECT id, canonical_number, title, release_date, matched_content_id, status, confidence,
+		       source, source_movie_id, source_url, local_actress_id, actress_name, updated_at
+		FROM (
+			SELECT DISTINCT ON (sm.id)
+				sm.id, sm.canonical_number, sm.title, sm.release_date, sm.matched_content_id,
+				sm.status, sm.confidence, smi.source, smi.source_movie_id, smi.source_url,
+				sma.local_actress_id, sma.actress_name, sm.updated_at
+			FROM supplement_movies sm
+			LEFT JOIN supplement_movie_identities smi ON smi.supplement_movie_id = sm.id
+			LEFT JOIN supplement_movie_actresses sma ON sma.supplement_movie_id = sm.id
+			%s
+			ORDER BY sm.id, smi.source NULLS LAST, sma.local_actress_id NULLS LAST, sma.actress_name NULLS LAST
+		) movies
+		ORDER BY updated_at DESC, id DESC
+		LIMIT $%d OFFSET $%d
+	`, whereClause, argIndex, argIndex+1), args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	movies := []SupplementMovieSummary{}
+	for rows.Next() {
+		movie, err := scanSupplementMovieSummary(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		movies = append(movies, movie)
+	}
+	return movies, totalCount, rows.Err()
+}
+
+func (r *supplementRepository) GetSupplementStats(ctx context.Context) (SupplementStats, error) {
+	stats := SupplementStats{JobsByStatus: map[string]int{}}
+	rows, err := r.pool.Query(ctx, `SELECT status, COUNT(*) FROM source_fetch_jobs GROUP BY status`)
+	if err != nil {
+		return stats, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var status string
+		var count int
+		if err := rows.Scan(&status, &count); err != nil {
+			return stats, err
+		}
+		stats.JobsByStatus[status] = count
+	}
+	if err := rows.Err(); err != nil {
+		return stats, err
+	}
+
+	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM source_filmography_items`).Scan(&stats.TotalSourceItems); err != nil {
+		return stats, err
+	}
+	if err := r.pool.QueryRow(ctx, `
+		SELECT COUNT(*), COUNT(*) FILTER (WHERE matched_content_id IS NOT NULL), COUNT(*) FILTER (WHERE matched_content_id IS NULL)
+		FROM supplement_movies
+	`).Scan(&stats.TotalMovies, &stats.MatchedR18, &stats.SupplementOnly); err != nil {
+		return stats, err
+	}
+	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM resolved_videos`).Scan(&stats.ResolvedVideos); err != nil {
+		return stats, err
+	}
+	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM resolved_video_actresses`).Scan(&stats.ResolvedActressLinks); err != nil {
+		return stats, err
+	}
+	return stats, nil
+}
+
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanSupplementJob(row rowScanner) (SupplementJob, error) {
+	var job SupplementJob
+	err := row.Scan(
+		&job.ID, &job.Source, &job.JobType, &job.LocalActressID, &job.SourceActorID, &job.SourceActorName,
+		&job.Status, &job.StartedAt, &job.FinishedAt, &job.LastError, &job.TotalFound, &job.InsertedCount, &job.UpdatedCount,
+		&job.SupplementCreated, &job.MatchedR18, &job.ResolvedRefreshed, &job.CreatedAt,
+	)
+	return job, err
+}
+
+func scanSupplementMovieSummary(row rowScanner) (SupplementMovieSummary, error) {
+	var movie SupplementMovieSummary
+	var releaseDate interface{}
+	err := row.Scan(
+		&movie.ID, &movie.CanonicalNumber, &movie.Title, &releaseDate, &movie.MatchedContentID,
+		&movie.Status, &movie.Confidence, &movie.Source, &movie.SourceMovieID, &movie.SourceURL,
+		&movie.LocalActressID, &movie.ActressName, &movie.UpdatedAt,
+	)
+	if err != nil {
+		return movie, err
+	}
+	if td, ok := releaseDate.(time.Time); ok {
+		formatted := td.Format("2006-01-02")
+		movie.ReleaseDate = &formatted
+	}
+	return movie, nil
+}
+
+func truncateString(v string, limit int) string {
+	if len(v) <= limit {
+		return v
+	}
+	return v[:limit]
+}
+
 func parseResolvedSortClause(sortBy string) string {
 	if sortBy == "" {
 		return "ORDER BY rv.release_date DESC NULLS LAST, rv.resolved_id DESC"

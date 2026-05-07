@@ -31,7 +31,7 @@ func main() {
 	r.Use(func(c *gin.Context) {
 		c.Header("Access-Control-Allow-Origin", "*")
 		c.Header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Supplement-Admin-Token")
 		if c.Request.Method == "OPTIONS" {
 			c.AbortWithStatus(http.StatusNoContent)
 			return
@@ -55,7 +55,19 @@ func main() {
 	r.POST("/api/v1/actresses/batch_videos", batchActressVideos)
 
 	// Supplement endpoints
-	r.POST("/api/v1/supplement/actresses/:id/filmography", supplementActressFilmography)
+	supplementRoutes := r.Group("/api/v1/supplement")
+	supplementRoutes.Use(supplementAdminMiddleware(cfg.SupplementAdminToken))
+	supplementRoutes.POST("/actresses/:id/filmography", supplementActressFilmography)
+	supplementRoutes.POST("/actresses/:id/filmography/jobs", createSupplementFilmographyJob)
+	supplementRoutes.GET("/actresses/:id/status", getSupplementActressStatus)
+	supplementRoutes.POST("/actresses/:id/resolved/refresh", refreshSupplementActressResolved)
+	supplementRoutes.GET("/jobs", listSupplementJobs)
+	supplementRoutes.POST("/jobs/recover_stale", recoverStaleSupplementJobs)
+	supplementRoutes.GET("/jobs/:id", getSupplementJob)
+	supplementRoutes.POST("/jobs/:id/retry", retrySupplementJob)
+	supplementRoutes.POST("/jobs/:id/cancel", cancelSupplementJob)
+	supplementRoutes.GET("/movies", listSupplementMovies)
+	supplementRoutes.GET("/stats", getSupplementStats)
 
 	// Auxiliary data endpoints
 	r.GET("/api/v1/makers", listMakers)

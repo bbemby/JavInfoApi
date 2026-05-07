@@ -22,157 +22,214 @@
             "name": "q",
             "in": "query",
             "description": "关键词搜索（匹配 title_en、title_ja、comment_en、comment_ja）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "content_id",
             "in": "query",
             "description": "内容ID精确匹配",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "dvd_id",
             "in": "query",
             "description": "DVD编号（自动处理横杠和大小写，dvd_id 匹配不到时自动尝试 content_id 匹配）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "maker_id",
             "in": "query",
             "description": "厂商ID（精确匹配，优先于 maker_name）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "maker_name",
             "in": "query",
             "description": "厂商名称（模糊匹配 name_en/name_ja）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "series_id",
             "in": "query",
             "description": "系列ID（精确匹配，优先于 series_name）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "series_name",
             "in": "query",
             "description": "系列名称（模糊匹配 name_en/name_ja）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "actress_id",
             "in": "query",
             "description": "演员ID（精确匹配，优先于 actress_name）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "actress_name",
             "in": "query",
             "description": "演员名称（模糊匹配 name_romaji/name_kanji/name_kana）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "category_id",
             "in": "query",
             "description": "分类ID（精确匹配，优先于 category_name）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "category_name",
             "in": "query",
             "description": "分类名称（模糊匹配 name_en/name_ja）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "label_id",
             "in": "query",
             "description": "品牌ID（精确匹配，优先于 label_name）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "label_name",
             "in": "query",
             "description": "品牌名称（模糊匹配 name_en/name_ja）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "site_id",
             "in": "query",
             "description": "站点ID（1=DMM.com, 2=FANZA）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "year",
             "in": "query",
             "description": "发行年份（精确匹配，优先于 year_from/year_to）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "year_from",
             "in": "query",
             "description": "发行年份起始（含）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "year_to",
             "in": "query",
             "description": "发行年份结束（含）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "runtime_min",
             "in": "query",
             "description": "最小时长（分钟）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "runtime_max",
             "in": "query",
             "description": "最大时长（分钟）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "release_date_from",
             "in": "query",
             "description": "发售日期起始（YYYY-MM-DD，含）",
-            "schema": { "type": "string", "format": "date" }
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
             "name": "release_date_to",
             "in": "query",
             "description": "发售日期结束（YYYY-MM-DD，含）",
-            "schema": { "type": "string", "format": "date" }
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
             "name": "service_code",
             "in": "query",
             "description": "服务代码筛选（digital/mono/rental/ebook），空值不过滤",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "page",
             "in": "query",
             "description": "页码，从1开始",
-            "schema": { "type": "integer", "default": 1 }
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
           },
           {
             "name": "page_size",
             "in": "query",
             "description": "每页数量",
-            "schema": { "type": "integer", "default": 20, "maximum": 100 }
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
           },
           {
             "name": "sort_by",
             "in": "query",
             "description": "排序字段及方向，格式：field1:asc,field2:desc（release_date/content_id/dvd_id/title_en/title_ja/runtime_mins），默认ASC",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "random",
             "in": "query",
             "description": "随机返回（random=1），与sort_by互斥",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -180,7 +237,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/VideoListResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/VideoListResponse"
+                }
               }
             }
           }
@@ -196,12 +255,19 @@
           {
             "name": "page",
             "in": "query",
-            "schema": { "type": "integer", "default": 1 }
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
           },
           {
             "name": "page_size",
             "in": "query",
-            "schema": { "type": "integer", "default": 20, "maximum": 100 }
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
           }
         ],
         "responses": {
@@ -209,7 +275,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/VideoListResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/VideoListResponse"
+                }
               }
             }
           }
@@ -227,13 +295,17 @@
             "in": "path",
             "required": true,
             "description": "视频内容ID",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "service_code",
             "in": "query",
             "description": "服务代码筛选",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -241,7 +313,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/VideoDetailResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/VideoDetailResponse"
+                }
               }
             }
           },
@@ -249,7 +323,9 @@
             "description": "content_id 为空",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           },
@@ -257,7 +333,9 @@
             "description": "视频不存在",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           }
@@ -275,11 +353,15 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["ids"],
+                "required": [
+                  "ids"
+                ],
                 "properties": {
                   "ids": {
                     "type": "array",
-                    "items": { "type": "string" },
+                    "items": {
+                      "type": "string"
+                    },
                     "maxItems": 100,
                     "description": "content_id 列表"
                   }
@@ -295,7 +377,9 @@
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": { "$ref": "#/components/schemas/VideoDetailResponse" }
+                  "items": {
+                    "$ref": "#/components/schemas/VideoDetailResponse"
+                  }
                 }
               }
             }
@@ -304,7 +388,9 @@
             "description": "请求参数错误",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           }
@@ -322,11 +408,15 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["dvd_ids"],
+                "required": [
+                  "dvd_ids"
+                ],
                 "properties": {
                   "dvd_ids": {
                     "type": "array",
-                    "items": { "type": "string" },
+                    "items": {
+                      "type": "string"
+                    },
                     "maxItems": 100,
                     "description": "dvd_id 列表（支持 ABC-001 或 ABC001 格式）"
                   }
@@ -342,7 +432,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": { "$ref": "#/components/schemas/VideoDetailResponse" }
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/VideoDetailResponse"
+                  }
                 }
               }
             }
@@ -351,7 +443,9 @@
             "description": "请求参数错误",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           }
@@ -368,17 +462,26 @@
             "name": "q",
             "in": "query",
             "description": "关键词搜索（匹配 name_romaji/name_kanji/name_kana）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "page",
             "in": "query",
-            "schema": { "type": "integer", "default": 1 }
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
           },
           {
             "name": "page_size",
             "in": "query",
-            "schema": { "type": "integer", "default": 20, "maximum": 100 }
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
           }
         ],
         "responses": {
@@ -386,7 +489,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ActressListResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ActressListResponse"
+                }
               }
             }
           }
@@ -404,7 +509,9 @@
             "in": "path",
             "required": true,
             "description": "演员ID",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -412,7 +519,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ActressDetailResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ActressDetailResponse"
+                }
               }
             }
           },
@@ -420,7 +529,9 @@
             "description": "id 不是正整数",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           },
@@ -428,7 +539,9 @@
             "description": "演员不存在",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           }
@@ -446,59 +559,93 @@
             "in": "path",
             "required": true,
             "description": "演员ID",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "page",
             "in": "query",
-            "schema": { "type": "integer", "default": 1 }
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
           },
           {
             "name": "page_size",
             "in": "query",
-            "schema": { "type": "integer", "default": 20, "maximum": 100 }
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
           },
           {
             "name": "service_code",
             "in": "query",
             "description": "服务代码筛选（digital/mono/rental/ebook），空值不过滤",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "year",
             "in": "query",
             "description": "发行年份筛选",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "maker_id",
             "in": "query",
             "description": "厂商ID（精确匹配，优先于 maker_name）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "maker_name",
             "in": "query",
             "description": "厂商名称（模糊匹配）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "category_id",
             "in": "query",
             "description": "分类ID（精确匹配，优先于 category_name）",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "category_name",
             "in": "query",
             "description": "分类名称（模糊匹配）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "sort_by",
             "in": "query",
             "description": "排序字段及方向，格式：field:dir（release_date/content_id/dvd_id/title_en/title_ja/runtime_mins）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_supplement",
+            "in": "query",
+            "description": "传 1 时查询 resolved 物化层，返回 r18.dev + supplement 影片；MVP 下不支持 maker/category 筛选",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
           }
         ],
         "responses": {
@@ -506,7 +653,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/VideoListResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/VideoListResponse"
+                }
               }
             }
           }
@@ -524,11 +673,15 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["ids"],
+                "required": [
+                  "ids"
+                ],
                 "properties": {
                   "ids": {
                     "type": "array",
-                    "items": { "type": "integer" },
+                    "items": {
+                      "type": "integer"
+                    },
                     "maxItems": 20,
                     "description": "演员ID列表"
                   },
@@ -558,10 +711,14 @@
                   "additionalProperties": {
                     "type": "object",
                     "properties": {
-                      "total_count": { "type": "integer" },
+                      "total_count": {
+                        "type": "integer"
+                      },
                       "videos": {
                         "type": "array",
-                        "items": { "$ref": "#/components/schemas/VideoSummary" }
+                        "items": {
+                          "$ref": "#/components/schemas/VideoSummary"
+                        }
                       }
                     }
                   }
@@ -573,7 +730,9 @@
             "description": "请求参数错误",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           }
@@ -590,17 +749,26 @@
             "name": "q",
             "in": "query",
             "description": "关键词搜索（匹配 name_en/name_ja）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "page",
             "in": "query",
-            "schema": { "type": "integer", "default": 1 }
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
           },
           {
             "name": "page_size",
             "in": "query",
-            "schema": { "type": "integer", "default": 20, "maximum": 100 }
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
           }
         ],
         "responses": {
@@ -608,7 +776,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/MakerListResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/MakerListResponse"
+                }
               }
             }
           }
@@ -625,17 +795,26 @@
             "name": "q",
             "in": "query",
             "description": "关键词搜索（匹配 name_en/name_ja）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "page",
             "in": "query",
-            "schema": { "type": "integer", "default": 1 }
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
           },
           {
             "name": "page_size",
             "in": "query",
-            "schema": { "type": "integer", "default": 20, "maximum": 100 }
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
           }
         ],
         "responses": {
@@ -643,7 +822,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/LabelListResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/LabelListResponse"
+                }
               }
             }
           }
@@ -660,17 +841,26 @@
             "name": "q",
             "in": "query",
             "description": "关键词搜索（匹配 name_en/name_ja）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "page",
             "in": "query",
-            "schema": { "type": "integer", "default": 1 }
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
           },
           {
             "name": "page_size",
             "in": "query",
-            "schema": { "type": "integer", "default": 20, "maximum": 100 }
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
           }
         ],
         "responses": {
@@ -678,7 +868,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/SeriesListResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesListResponse"
+                }
               }
             }
           }
@@ -695,17 +887,26 @@
             "name": "q",
             "in": "query",
             "description": "关键词搜索（匹配 name_en/name_ja）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "page",
             "in": "query",
-            "schema": { "type": "integer", "default": 1 }
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
           },
           {
             "name": "page_size",
             "in": "query",
-            "schema": { "type": "integer", "default": 20, "maximum": 100 }
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
           }
         ],
         "responses": {
@@ -713,7 +914,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/CategoryListResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryListResponse"
+                }
               }
             }
           }
@@ -732,7 +935,9 @@
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": { "$ref": "#/components/schemas/CategoryWithCount" }
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryWithCount"
+                  }
                 }
               }
             }
@@ -750,17 +955,26 @@
             "name": "q",
             "in": "query",
             "description": "关键词搜索（匹配 name_romaji/name_kanji/name_kana）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "page",
             "in": "query",
-            "schema": { "type": "integer", "default": 1 }
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
           },
           {
             "name": "page_size",
             "in": "query",
-            "schema": { "type": "integer", "default": 20, "maximum": 100 }
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
           }
         ],
         "responses": {
@@ -768,7 +982,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/DirectorListResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/DirectorListResponse"
+                }
               }
             }
           }
@@ -785,17 +1001,26 @@
             "name": "q",
             "in": "query",
             "description": "关键词搜索（匹配 name_kanji/name_kana）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "page",
             "in": "query",
-            "schema": { "type": "integer", "default": 1 }
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
           },
           {
             "name": "page_size",
             "in": "query",
-            "schema": { "type": "integer", "default": 20, "maximum": 100 }
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
           }
         ],
         "responses": {
@@ -803,7 +1028,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ActorListResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ActorListResponse"
+                }
               }
             }
           }
@@ -820,17 +1047,26 @@
             "name": "q",
             "in": "query",
             "description": "关键词搜索（匹配 name_kanji/name_kana）",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "page",
             "in": "query",
-            "schema": { "type": "integer", "default": 1 }
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
           },
           {
             "name": "page_size",
             "in": "query",
-            "schema": { "type": "integer", "default": 20, "maximum": 100 }
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
           }
         ],
         "responses": {
@@ -838,7 +1074,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/AuthorListResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorListResponse"
+                }
               }
             }
           }
@@ -855,7 +1093,9 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/StatsResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/StatsResponse"
+                }
               }
             }
           }
@@ -872,7 +1112,586 @@
             "description": "成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/actresses/{id}/filmography": {
+      "post": {
+        "summary": "同步补全演员作品列表",
+        "description": "从外部 filmography provider 拉取指定演员作品列表，写入 source/supplement 表，并刷新 resolved 物化层。MVP 仅支持 avbase。",
+        "operationId": "supplementActressFilmography",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "演员ID",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "补全来源，MVP 仅支持 avbase",
+            "schema": {
+              "type": "string",
+              "default": "avbase"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "补全完成",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementFilmographyResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误或演员缺少可用名称",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "演员不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/supplement/actresses/{id}/filmography/jobs": {
+      "post": {
+        "summary": "创建异步补全任务",
+        "description": "创建后台演员作品补全任务并立即返回 job_id。同一演员/source 已有 queued/running 任务时返回 existing=true 的已有任务。",
+        "operationId": "createSupplementFilmographyJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "演员ID",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "补全来源，MVP 仅支持 avbase",
+            "schema": {
+              "type": "string",
+              "default": "avbase"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "任务已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementJobStartResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/supplement/actresses/{id}/status": {
+      "get": {
+        "summary": "演员补全状态",
+        "description": "获取指定演员最近补全任务、source/supplement/resolved 统计。",
+        "operationId": "getSupplementActressStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "演员ID",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "补全来源，MVP 仅支持 avbase",
+            "schema": {
+              "type": "string",
+              "default": "avbase"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementActressStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/supplement/actresses/{id}/resolved/refresh": {
+      "post": {
+        "summary": "刷新演员 resolved 物化层",
+        "description": "只刷新指定演员的 resolved 物化结果，不重新抓取外部来源。",
+        "operationId": "refreshSupplementActressResolved",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "演员ID",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "刷新完成",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementResolvedRefreshResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/supplement/jobs": {
+      "get": {
+        "summary": "补全任务列表",
+        "description": "分页查看 source_fetch_jobs。",
+        "operationId": "listSupplementJobs",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "来源筛选",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "状态筛选：queued/running/succeeded/failed",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actress_id",
+            "in": "query",
+            "description": "演员ID筛选",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementJobListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/supplement/jobs/{id}": {
+      "get": {
+        "summary": "补全任务详情",
+        "description": "获取单个补全任务详情。",
+        "operationId": "getSupplementJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "任务ID",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementJob"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "任务不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/supplement/jobs/{id}/retry": {
+      "post": {
+        "summary": "重试补全任务",
+        "description": "基于 failed 状态的旧任务创建新的异步补全任务，原任务不会被覆盖。",
+        "operationId": "retrySupplementJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "任务ID",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "新任务已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementJobStartResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "任务不可重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "任务不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/supplement/movies": {
+      "get": {
+        "summary": "补全影片列表",
+        "description": "分页查看 supplement canonical 层影片。",
+        "operationId": "listSupplementMovies",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "matched",
+            "in": "query",
+            "description": "是否已匹配 r18.dev 影片",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "来源筛选",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actress_id",
+            "in": "query",
+            "description": "演员ID筛选",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "搜索番号、标题、r18 content_id 或 source_movie_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementMovieListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/supplement/stats": {
+      "get": {
+        "summary": "补全系统统计",
+        "description": "获取补全系统全局统计。",
+        "operationId": "getSupplementStats",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementStats"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/supplement/jobs/{id}/cancel": {
+      "post": {
+        "summary": "取消 active 补全任务",
+        "description": "将 queued/running 补全任务标记为 failed，用于恢复卡住的 active 任务。",
+        "operationId": "cancelSupplementJob",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "任务ID",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "任务已取消",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementJobActionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "任务不存在或不是 active 状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/jobs/recover_stale": {
+      "post": {
+        "summary": "恢复过期 active 补全任务",
+        "description": "将超过阈值仍为 queued/running 的补全任务标记为 failed。",
+        "operationId": "recoverStaleSupplementJobs",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "older_than_minutes",
+            "in": "query",
+            "description": "只恢复早于该分钟数的 active 任务，默认30，最大1440",
+            "schema": {
+              "type": "integer",
+              "default": 30,
+              "maximum": 1440
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "恢复完成",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementJobRecoveryResult"
+                }
               }
             }
           }
@@ -887,71 +1706,168 @@
         "properties": {
           "data": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/VideoSummary" }
+            "items": {
+              "$ref": "#/components/schemas/VideoSummary"
+            }
           },
-          "page": { "type": "integer" },
-          "page_size": { "type": "integer" },
-          "total_count": { "type": "integer" },
-          "total_pages": { "type": "integer" }
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
         }
       },
       "VideoSummary": {
         "type": "object",
         "properties": {
-          "content_id": { "type": "string" },
-          "dvd_id": { "type": "string" },
-          "title_en": { "type": "string" },
-          "title_ja": { "type": "string" },
-          "runtime_mins": { "type": "integer" },
-          "release_date": { "type": "string", "format": "date" },
-          "jacket_thumb_url": { "type": "string", "description": "封面缩略图完整URL（已根据service_code自动拼接）" },
-          "site_id": { "type": "integer" },
-          "service_code": { "type": "string" }
+          "content_id": {
+            "type": "string"
+          },
+          "resolved_id": {
+            "type": "string",
+            "description": "resolved 物化层唯一ID；include_supplement=1 时返回"
+          },
+          "canonical_number": {
+            "type": "string",
+            "description": "补充层归一化番号；include_supplement=1 时可能返回"
+          },
+          "data_origin": {
+            "type": "string",
+            "description": "数据来源：r18 或 supplement；include_supplement=1 时返回"
+          },
+          "dvd_id": {
+            "type": "string"
+          },
+          "title_en": {
+            "type": "string"
+          },
+          "title_ja": {
+            "type": "string"
+          },
+          "runtime_mins": {
+            "type": "integer"
+          },
+          "release_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "jacket_thumb_url": {
+            "type": "string",
+            "description": "封面缩略图完整URL（已根据service_code自动拼接）"
+          },
+          "site_id": {
+            "type": "integer"
+          },
+          "service_code": {
+            "type": "string"
+          }
         }
       },
       "VideoDetailResponse": {
         "type": "object",
         "properties": {
-          "content_id": { "type": "string" },
-          "dvd_id": { "type": "string" },
-          "title_en": { "type": "string" },
-          "title_ja": { "type": "string" },
-          "comment_en": { "type": "string" },
-          "comment_ja": { "type": "string" },
-          "runtime_mins": { "type": "integer" },
-          "release_date": { "type": "string", "format": "date" },
-          "sample_url": { "type": "string" },
-          "maker_id": { "type": "integer" },
-          "label_id": { "type": "integer" },
-          "series_id": { "type": "integer" },
-          "jacket_full_url": { "type": "string", "description": "封面大图完整URL（已根据service_code自动拼接）" },
-          "jacket_thumb_url": { "type": "string", "description": "封面缩略图完整URL（已根据service_code自动拼接）" },
-          "gallery_thumb_first": { "type": "string" },
-          "gallery_thumb_last": { "type": "string" },
-          "site_id": { "type": "integer" },
-          "service_code": { "type": "string" },
-          "maker": { "$ref": "#/components/schemas/Maker" },
-          "label": { "$ref": "#/components/schemas/Label" },
-          "series": { "$ref": "#/components/schemas/Series" },
+          "content_id": {
+            "type": "string"
+          },
+          "dvd_id": {
+            "type": "string"
+          },
+          "title_en": {
+            "type": "string"
+          },
+          "title_ja": {
+            "type": "string"
+          },
+          "comment_en": {
+            "type": "string"
+          },
+          "comment_ja": {
+            "type": "string"
+          },
+          "runtime_mins": {
+            "type": "integer"
+          },
+          "release_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "sample_url": {
+            "type": "string"
+          },
+          "maker_id": {
+            "type": "integer"
+          },
+          "label_id": {
+            "type": "integer"
+          },
+          "series_id": {
+            "type": "integer"
+          },
+          "jacket_full_url": {
+            "type": "string",
+            "description": "封面大图完整URL（已根据service_code自动拼接）"
+          },
+          "jacket_thumb_url": {
+            "type": "string",
+            "description": "封面缩略图完整URL（已根据service_code自动拼接）"
+          },
+          "gallery_thumb_first": {
+            "type": "string"
+          },
+          "gallery_thumb_last": {
+            "type": "string"
+          },
+          "site_id": {
+            "type": "integer"
+          },
+          "service_code": {
+            "type": "string"
+          },
+          "maker": {
+            "$ref": "#/components/schemas/Maker"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "series": {
+            "$ref": "#/components/schemas/Series"
+          },
           "actresses": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/ActressWithOrdinality" }
+            "items": {
+              "$ref": "#/components/schemas/ActressWithOrdinality"
+            }
           },
           "categories": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Category" }
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
           },
           "directors": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Director" }
+            "items": {
+              "$ref": "#/components/schemas/Director"
+            }
           },
           "actors": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Actor" }
+            "items": {
+              "$ref": "#/components/schemas/Actor"
+            }
           },
           "authors": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Author" }
+            "items": {
+              "$ref": "#/components/schemas/Author"
+            }
           }
         }
       },
@@ -960,54 +1876,106 @@
         "properties": {
           "data": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/ActressSummary" }
+            "items": {
+              "$ref": "#/components/schemas/ActressSummary"
+            }
           },
-          "page": { "type": "integer" },
-          "page_size": { "type": "integer" },
-          "total_count": { "type": "integer" },
-          "total_pages": { "type": "integer" }
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
         }
       },
       "ActressSummary": {
         "type": "object",
         "description": "演员列表项，包含作品数量",
         "properties": {
-          "id": { "type": "integer" },
-          "name_romaji": { "type": "string" },
-          "name_kanji": { "type": "string" },
-          "name_kana": { "type": "string" },
-          "image_url": { "type": "string" },
-          "movie_count": { "type": "integer", "description": "作品数量" }
+          "id": {
+            "type": "integer"
+          },
+          "name_romaji": {
+            "type": "string"
+          },
+          "name_kanji": {
+            "type": "string"
+          },
+          "name_kana": {
+            "type": "string"
+          },
+          "image_url": {
+            "type": "string"
+          },
+          "movie_count": {
+            "type": "integer",
+            "description": "作品数量"
+          }
         }
       },
       "ActressDetailResponse": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
-          "name_romaji": { "type": "string" },
-          "name_kanji": { "type": "string" },
-          "name_kana": { "type": "string" },
-          "image_url": { "type": "string" }
+          "id": {
+            "type": "integer"
+          },
+          "name_romaji": {
+            "type": "string"
+          },
+          "name_kanji": {
+            "type": "string"
+          },
+          "name_kana": {
+            "type": "string"
+          },
+          "image_url": {
+            "type": "string"
+          }
         }
       },
       "ActressWithOrdinality": {
         "type": "object",
         "description": "视频详情中的演员信息，包含排序序号",
         "properties": {
-          "id": { "type": "integer" },
-          "name_romaji": { "type": "string" },
-          "name_kanji": { "type": "string" },
-          "name_kana": { "type": "string" },
-          "image_url": { "type": "string" },
-          "ordinality": { "type": "integer", "description": "演员在该视频中的排序序号" }
+          "id": {
+            "type": "integer"
+          },
+          "name_romaji": {
+            "type": "string"
+          },
+          "name_kanji": {
+            "type": "string"
+          },
+          "name_kana": {
+            "type": "string"
+          },
+          "image_url": {
+            "type": "string"
+          },
+          "ordinality": {
+            "type": "integer",
+            "description": "演员在该视频中的排序序号"
+          }
         }
       },
       "Maker": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
-          "name_en": { "type": "string" },
-          "name_ja": { "type": "string" }
+          "id": {
+            "type": "integer"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "name_ja": {
+            "type": "string"
+          }
         }
       },
       "MakerListResponse": {
@@ -1015,20 +1983,36 @@
         "properties": {
           "data": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Maker" }
+            "items": {
+              "$ref": "#/components/schemas/Maker"
+            }
           },
-          "page": { "type": "integer" },
-          "page_size": { "type": "integer" },
-          "total_count": { "type": "integer" },
-          "total_pages": { "type": "integer" }
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
         }
       },
       "Label": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
-          "name_en": { "type": "string" },
-          "name_ja": { "type": "string" }
+          "id": {
+            "type": "integer"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "name_ja": {
+            "type": "string"
+          }
         }
       },
       "LabelListResponse": {
@@ -1036,20 +2020,36 @@
         "properties": {
           "data": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Label" }
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            }
           },
-          "page": { "type": "integer" },
-          "page_size": { "type": "integer" },
-          "total_count": { "type": "integer" },
-          "total_pages": { "type": "integer" }
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
         }
       },
       "Series": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
-          "name_en": { "type": "string" },
-          "name_ja": { "type": "string" }
+          "id": {
+            "type": "integer"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "name_ja": {
+            "type": "string"
+          }
         }
       },
       "SeriesListResponse": {
@@ -1057,20 +2057,36 @@
         "properties": {
           "data": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Series" }
+            "items": {
+              "$ref": "#/components/schemas/Series"
+            }
           },
-          "page": { "type": "integer" },
-          "page_size": { "type": "integer" },
-          "total_count": { "type": "integer" },
-          "total_pages": { "type": "integer" }
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
         }
       },
       "Category": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
-          "name_en": { "type": "string" },
-          "name_ja": { "type": "string" }
+          "id": {
+            "type": "integer"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "name_ja": {
+            "type": "string"
+          }
         }
       },
       "CategoryListResponse": {
@@ -1078,52 +2094,92 @@
         "properties": {
           "data": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Category" }
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
           },
-          "page": { "type": "integer" },
-          "page_size": { "type": "integer" },
-          "total_count": { "type": "integer" },
-          "total_pages": { "type": "integer" }
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
         }
       },
       "CategoryWithCount": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
-          "name_en": { "type": "string" },
-          "name_ja": { "type": "string" },
-          "video_count": { "type": "integer" }
+          "id": {
+            "type": "integer"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "name_ja": {
+            "type": "string"
+          },
+          "video_count": {
+            "type": "integer"
+          }
         }
       },
       "StatsResponse": {
         "type": "object",
         "properties": {
-          "videos": { "type": "integer" },
-          "actresses": { "type": "integer" },
-          "makers": { "type": "integer" },
-          "series": { "type": "integer" },
-          "labels": { "type": "integer" }
+          "videos": {
+            "type": "integer"
+          },
+          "actresses": {
+            "type": "integer"
+          },
+          "makers": {
+            "type": "integer"
+          },
+          "series": {
+            "type": "integer"
+          },
+          "labels": {
+            "type": "integer"
+          }
         }
       },
       "HealthResponse": {
         "type": "object",
         "properties": {
-          "status": { "type": "string" }
+          "status": {
+            "type": "string"
+          }
         }
       },
       "ErrorResponse": {
         "type": "object",
         "properties": {
-          "error": { "type": "string" }
+          "error": {
+            "type": "string"
+          }
         }
       },
       "Director": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
-          "name_romaji": { "type": "string" },
-          "name_kanji": { "type": "string" },
-          "name_kana": { "type": "string" }
+          "id": {
+            "type": "integer"
+          },
+          "name_romaji": {
+            "type": "string"
+          },
+          "name_kanji": {
+            "type": "string"
+          },
+          "name_kana": {
+            "type": "string"
+          }
         }
       },
       "DirectorListResponse": {
@@ -1131,20 +2187,36 @@
         "properties": {
           "data": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Director" }
+            "items": {
+              "$ref": "#/components/schemas/Director"
+            }
           },
-          "page": { "type": "integer" },
-          "page_size": { "type": "integer" },
-          "total_count": { "type": "integer" },
-          "total_pages": { "type": "integer" }
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
         }
       },
       "Actor": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
-          "name_kanji": { "type": "string" },
-          "name_kana": { "type": "string" }
+          "id": {
+            "type": "integer"
+          },
+          "name_kanji": {
+            "type": "string"
+          },
+          "name_kana": {
+            "type": "string"
+          }
         }
       },
       "ActorListResponse": {
@@ -1152,20 +2224,36 @@
         "properties": {
           "data": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Actor" }
+            "items": {
+              "$ref": "#/components/schemas/Actor"
+            }
           },
-          "page": { "type": "integer" },
-          "page_size": { "type": "integer" },
-          "total_count": { "type": "integer" },
-          "total_pages": { "type": "integer" }
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
         }
       },
       "Author": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
-          "name_kanji": { "type": "string" },
-          "name_kana": { "type": "string" }
+          "id": {
+            "type": "integer"
+          },
+          "name_kanji": {
+            "type": "string"
+          },
+          "name_kana": {
+            "type": "string"
+          }
         }
       },
       "AuthorListResponse": {
@@ -1173,13 +2261,330 @@
         "properties": {
           "data": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Author" }
+            "items": {
+              "$ref": "#/components/schemas/Author"
+            }
           },
-          "page": { "type": "integer" },
-          "page_size": { "type": "integer" },
-          "total_count": { "type": "integer" },
-          "total_pages": { "type": "integer" }
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
         }
+      },
+      "SupplementFilmographyResult": {
+        "type": "object",
+        "properties": {
+          "actress_id": {
+            "type": "integer"
+          },
+          "actress_name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "total_found": {
+            "type": "integer"
+          },
+          "source_inserted": {
+            "type": "integer"
+          },
+          "source_updated": {
+            "type": "integer"
+          },
+          "supplement_created": {
+            "type": "integer"
+          },
+          "matched_r18": {
+            "type": "integer"
+          },
+          "resolved_refreshed": {
+            "type": "integer"
+          }
+        }
+      },
+      "SupplementJobStartResult": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "existing": {
+            "type": "boolean",
+            "description": "true 表示返回的是已存在的 queued/running 任务"
+          }
+        }
+      },
+      "SupplementJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "type": "string"
+          },
+          "job_type": {
+            "type": "string"
+          },
+          "local_actress_id": {
+            "type": "integer"
+          },
+          "source_actor_id": {
+            "type": "string"
+          },
+          "source_actor_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "queued/running/succeeded/failed"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "total_found": {
+            "type": "integer"
+          },
+          "inserted_count": {
+            "type": "integer"
+          },
+          "updated_count": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "supplement_created": {
+            "type": "integer"
+          },
+          "matched_r18": {
+            "type": "integer"
+          },
+          "resolved_refreshed": {
+            "type": "integer"
+          }
+        }
+      },
+      "SupplementJobListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplementJob"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
+        }
+      },
+      "SupplementActressStatus": {
+        "type": "object",
+        "properties": {
+          "actress_id": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "last_job": {
+            "$ref": "#/components/schemas/SupplementJob"
+          },
+          "source_items": {
+            "type": "integer"
+          },
+          "supplement_movies": {
+            "type": "integer"
+          },
+          "matched_r18": {
+            "type": "integer"
+          },
+          "supplement_only": {
+            "type": "integer"
+          },
+          "resolved_videos": {
+            "type": "integer"
+          },
+          "last_fetched_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupplementResolvedRefreshResult": {
+        "type": "object",
+        "properties": {
+          "actress_id": {
+            "type": "integer"
+          },
+          "resolved_refreshed": {
+            "type": "integer"
+          }
+        }
+      },
+      "SupplementMovieSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "canonical_number": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "release_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "matched_content_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number",
+            "format": "double"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_movie_id": {
+            "type": "string"
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "local_actress_id": {
+            "type": "integer"
+          },
+          "actress_name": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupplementMovieListResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplementMovieSummary"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
+        }
+      },
+      "SupplementStats": {
+        "type": "object",
+        "properties": {
+          "jobs_by_status": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "total_source_items": {
+            "type": "integer"
+          },
+          "total_movies": {
+            "type": "integer"
+          },
+          "matched_r18": {
+            "type": "integer"
+          },
+          "supplement_only": {
+            "type": "integer"
+          },
+          "resolved_videos": {
+            "type": "integer"
+          },
+          "resolved_actress_links": {
+            "type": "integer"
+          }
+        }
+      },
+      "SupplementJobActionResult": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SupplementJobRecoveryResult": {
+        "type": "object",
+        "properties": {
+          "recovered": {
+            "type": "integer"
+          },
+          "older_than_minutes": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "SupplementAdminToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Supplement-Admin-Token",
+        "description": "补全管理接口令牌。也支持 Authorization: Bearer <token>。仅在服务端配置 SUPPLEMENT_ADMIN_TOKEN 时强制。"
       }
     }
   }

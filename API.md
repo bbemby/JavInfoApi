@@ -554,11 +554,22 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 
 ---
 
-#### 9. 补全演员作品列表
+#### 9. 补全控制接口
+
+补全系统用于从 AVBase 等外部来源拉取演员作品列表，写入 source/supplement 表，并刷新 resolved 物化层。MVP 阶段 `source` 仅支持 `avbase`。
+
+**管理权限**: 这些接口是管理/控制接口，会写数据库并可能触发外部抓取。建议只让 JavHub 后端或内网管理端调用。如果设置环境变量 `SUPPLEMENT_ADMIN_TOKEN`，请求必须带 `Authorization: Bearer <token>` 或 `X-Supplement-Admin-Token: <token>`。未设置该变量时保持兼容，不强制鉴权。
+
+**异步任务限制**:
+- 同一 `source + job_type + actress_id` 同时只允许一个 `queued/running` 任务；重复创建会返回已有任务，并带 `existing: true`。
+- API 进程内最多同时执行 2 个补全抓取任务；超过并发限制的任务会标记为 `failed`。
+- `retry` 仅允许重试 `failed` 状态的 `avbase actress_filmography` 任务。
+
+##### 9.1 同步补全演员作品列表
 
 **接口**: `POST /api/v1/supplement/actresses/{id}/filmography`
 
-**描述**: 从外部 filmography provider 拉取指定演员的作品列表，写入 source/supplement 表，并刷新该演员的 resolved 影片列表。
+**描述**: 同步执行一次演员作品补全。请求会等待外部来源抓取和 resolved 刷新完成，适合调试或少量手工操作。
 
 **参数**:
 
@@ -580,6 +591,260 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
   "supplement_created": 45,
   "matched_r18": 67,
   "resolved_refreshed": 112
+}
+```
+
+##### 9.2 创建异步补全任务
+
+**接口**: `POST /api/v1/supplement/actresses/{id}/filmography/jobs`
+
+**描述**: 创建后台补全任务并立即返回任务 ID。JavHub UI 推荐使用该接口触发补全，然后轮询任务详情或演员补全状态。
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| id | int | 是 | 演员ID（路径参数） | |
+| source | string | 否 | 补全来源，MVP 仅支持 `avbase` | `source=avbase` |
+
+**响应状态**: `202 Accepted`
+
+**响应示例**:
+
+```json
+{
+  "job_id": 1001,
+  "status": "queued",
+  "existing": false
+}
+```
+
+##### 9.3 获取演员补全状态
+
+**接口**: `GET /api/v1/supplement/actresses/{id}/status`
+
+**描述**: 获取某演员的最近补全任务、source 原始条目数、supplement 匹配情况和 resolved 物化结果数量。
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| id | int | 是 | 演员ID（路径参数） | |
+| source | string | 否 | 补全来源，MVP 仅支持 `avbase` | `source=avbase` |
+
+**响应示例**:
+
+```json
+{
+  "actress_id": 12345,
+  "source": "avbase",
+  "last_job": {
+    "id": 1001,
+    "source": "avbase",
+    "job_type": "actress_filmography",
+    "local_actress_id": 12345,
+    "source_actor_name": "糸井瑠花",
+    "status": "succeeded",
+    "started_at": "2026-05-07T10:00:00Z",
+    "finished_at": "2026-05-07T10:01:30Z",
+    "total_found": 112,
+    "inserted_count": 20,
+    "updated_count": 92,
+    "supplement_created": 45,
+    "matched_r18": 67,
+    "resolved_refreshed": 112,
+    "created_at": "2026-05-07T10:00:00Z"
+  },
+  "source_items": 112,
+  "supplement_movies": 112,
+  "matched_r18": 67,
+  "supplement_only": 45,
+  "resolved_videos": 112,
+  "last_fetched_at": "2026-05-07T10:01:20Z"
+}
+```
+
+##### 9.4 手动刷新演员 resolved 物化层
+
+**接口**: `POST /api/v1/supplement/actresses/{id}/resolved/refresh`
+
+**描述**: 只刷新指定演员的 resolved 物化结果，不重新抓取外部来源。适合修复匹配逻辑或数据导入后手动重建。
+
+**响应示例**:
+
+```json
+{
+  "actress_id": 12345,
+  "resolved_refreshed": 112
+}
+```
+
+##### 9.5 补全任务列表
+
+**接口**: `GET /api/v1/supplement/jobs`
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| page | int | 否 | 页码（默认1） | `page=1` |
+| page_size | int | 否 | 每页数量（默认20，最大100） | `page_size=50` |
+| source | string | 否 | 来源筛选 | `source=avbase` |
+| status | string | 否 | 状态筛选：`queued`/`running`/`succeeded`/`failed` | `status=failed` |
+| actress_id | int | 否 | 演员ID筛选 | `actress_id=12345` |
+
+**响应示例**:
+
+```json
+{
+  "data": [
+    {
+      "id": 1001,
+      "source": "avbase",
+      "job_type": "actress_filmography",
+      "local_actress_id": 12345,
+      "source_actor_name": "糸井瑠花",
+      "status": "succeeded",
+      "total_found": 112,
+      "inserted_count": 20,
+      "updated_count": 92,
+      "created_at": "2026-05-07T10:00:00Z"
+    }
+  ],
+  "page": 1,
+  "page_size": 20,
+  "total_count": 1,
+  "total_pages": 1
+}
+```
+
+##### 9.6 补全任务详情
+
+**接口**: `GET /api/v1/supplement/jobs/{id}`
+
+**描述**: 获取单个补全任务详情。任务不存在时返回 `404`。
+
+##### 9.7 重试补全任务
+
+**接口**: `POST /api/v1/supplement/jobs/{id}/retry`
+
+**描述**: 基于 `failed` 状态的旧任务创建一个新的异步补全任务。原任务不会被覆盖。
+
+**响应状态**: `202 Accepted`
+
+**响应示例**:
+
+```json
+{
+  "job_id": 1002,
+  "status": "queued",
+  "existing": false
+}
+```
+
+##### 9.8 取消运行中的补全任务
+
+**接口**: `POST /api/v1/supplement/jobs/{id}/cancel`
+
+**描述**: 将 `queued` / `running` 任务标记为 `failed`，用于 API 进程重启或任务卡住后的人工恢复。当前版本不会中断已经在 goroutine 中运行的外部请求，但会释放任务状态，避免同一演员无法再次创建任务。
+
+**响应示例**:
+
+```json
+{
+  "job_id": 1001,
+  "status": "failed"
+}
+```
+
+##### 9.9 恢复过期 active 任务
+
+**接口**: `POST /api/v1/supplement/jobs/recover_stale`
+
+**描述**: 将超过阈值仍处于 `queued` / `running` 的任务标记为 `failed`。用于服务重启后批量释放卡住的 active 任务。
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| older_than_minutes | int | 否 | 只恢复早于该分钟数的 active 任务，默认30，最大1440 | `older_than_minutes=60` |
+
+**响应示例**:
+
+```json
+{
+  "recovered": 2,
+  "older_than_minutes": 60
+}
+```
+
+##### 9.10 补全影片列表
+
+**接口**: `GET /api/v1/supplement/movies`
+
+**描述**: 查看 supplement canonical 层影片，用于 JavHub 管理页展示已匹配和仅补全影片。
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| page | int | 否 | 页码（默认1） | `page=1` |
+| page_size | int | 否 | 每页数量（默认20，最大100） | `page_size=50` |
+| matched | bool | 否 | 是否已匹配 r18.dev 影片 | `matched=false` |
+| source | string | 否 | 来源筛选 | `source=avbase` |
+| actress_id | int | 否 | 演员ID筛选 | `actress_id=12345` |
+| q | string | 否 | 搜索番号、标题、r18 content_id 或 source_movie_id | `q=ABP588` |
+
+**响应示例**:
+
+```json
+{
+  "data": [
+    {
+      "id": 501,
+      "canonical_number": "ABP588",
+      "title": "Example Title",
+      "release_date": "2020-01-01",
+      "matched_content_id": "abp00588",
+      "status": "matched_r18",
+      "confidence": 0.95,
+      "source": "avbase",
+      "source_movie_id": "prestige:ABP-588",
+      "source_url": "https://www.avbase.net/works/prestige%3AABP-588",
+      "local_actress_id": 12345,
+      "actress_name": "糸井瑠花",
+      "updated_at": "2026-05-07T10:01:20Z"
+    }
+  ],
+  "page": 1,
+  "page_size": 20,
+  "total_count": 1,
+  "total_pages": 1
+}
+```
+
+##### 9.11 补全系统统计
+
+**接口**: `GET /api/v1/supplement/stats`
+
+**描述**: 获取补全系统全局统计，供 JavHub 管理首页展示。
+
+**响应示例**:
+
+```json
+{
+  "jobs_by_status": {
+    "queued": 0,
+    "running": 1,
+    "succeeded": 42,
+    "failed": 3
+  },
+  "total_source_items": 12000,
+  "total_movies": 9000,
+  "matched_r18": 6500,
+  "supplement_only": 2500,
+  "resolved_videos": 8800,
+  "resolved_actress_links": 9100
 }
 ```
 

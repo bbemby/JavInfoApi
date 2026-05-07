@@ -16,28 +16,30 @@ import (
 
 // Config holds all configuration
 type Config struct {
-	DBHost     string
-	DBPort     string
-	DBUser     string
-	DBPassword string
-	DBName     string
-	DBMaxConn  int32
-	DBMinConn  int32
-	ServerHost string
-	ServerPort string
+	DBHost               string
+	DBPort               string
+	DBUser               string
+	DBPassword           string
+	DBName               string
+	DBMaxConn            int32
+	DBMinConn            int32
+	ServerHost           string
+	ServerPort           string
+	SupplementAdminToken string
 }
 
 func loadConfig() Config {
 	return Config{
-		DBHost:     getEnv("DB_HOST", "localhost"),
-		DBPort:     getEnv("DB_PORT", "5432"),
-		DBUser:     getEnv("DB_USER", "kongmei"),
-		DBPassword: getEnv("DB_PASSWORD", ""),
-		DBName:     getEnv("DB_NAME", "r18"),
-		DBMaxConn:  getEnvInt("DB_MAX_CONN", 20),
-		DBMinConn:  getEnvInt("DB_MIN_CONN", 5),
-		ServerHost: getEnv("SERVER_HOST", "0.0.0.0"),
-		ServerPort: getEnv("SERVER_PORT", "8080"),
+		DBHost:               getEnv("DB_HOST", "localhost"),
+		DBPort:               getEnv("DB_PORT", "5432"),
+		DBUser:               getEnv("DB_USER", "kongmei"),
+		DBPassword:           getEnv("DB_PASSWORD", ""),
+		DBName:               getEnv("DB_NAME", "r18"),
+		DBMaxConn:            getEnvInt("DB_MAX_CONN", 20),
+		DBMinConn:            getEnvInt("DB_MIN_CONN", 5),
+		ServerHost:           getEnv("SERVER_HOST", "0.0.0.0"),
+		ServerPort:           getEnv("SERVER_PORT", "8080"),
+		SupplementAdminToken: getEnv("SUPPLEMENT_ADMIN_TOKEN", ""),
 	}
 }
 
