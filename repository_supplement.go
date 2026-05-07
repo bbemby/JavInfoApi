@@ -297,8 +297,12 @@ func (r *supplementRepository) RefreshResolvedActress(ctx context.Context, actre
 			(CASE WHEN sm.cover_url IS NOT NULL THEN 1 ELSE 0 END),
 			NOW()
 		FROM supplement_movies sm
-		JOIN supplement_movie_actresses sma ON sma.supplement_movie_id = sm.id
-		WHERE sma.local_actress_id = $1
+		WHERE EXISTS (
+			SELECT 1
+			FROM supplement_movie_actresses sma
+			WHERE sma.supplement_movie_id = sm.id
+			  AND sma.local_actress_id = $1
+		)
 		  AND sm.matched_content_id IS NULL
 		ON CONFLICT (resolved_id) DO UPDATE SET
 			supplement_movie_id = EXCLUDED.supplement_movie_id,
@@ -319,7 +323,7 @@ func (r *supplementRepository) RefreshResolvedActress(ctx context.Context, actre
 
 	_, err = tx.Exec(ctx, `
 		INSERT INTO resolved_video_actresses (resolved_id, local_actress_id, actress_name, ordinality, source)
-		SELECT
+		SELECT DISTINCT ON (sm.id, sma.source, sma.actress_name)
 			'supp:' || sm.id::text,
 			sma.local_actress_id,
 			sma.actress_name,
@@ -329,6 +333,7 @@ func (r *supplementRepository) RefreshResolvedActress(ctx context.Context, actre
 		JOIN supplement_movie_actresses sma ON sma.supplement_movie_id = sm.id
 		WHERE sma.local_actress_id = $1
 		  AND sm.matched_content_id IS NULL
+		ORDER BY sm.id, sma.source, sma.actress_name, sma.ordinality NULLS LAST
 		ON CONFLICT (resolved_id, source, actress_name) DO UPDATE SET
 			local_actress_id = EXCLUDED.local_actress_id,
 			ordinality = EXCLUDED.ordinality
