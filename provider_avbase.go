@@ -42,10 +42,8 @@ func NewAVBaseClientWithBaseURL(baseURL string) *AVBaseClient {
 		baseURL += "/"
 	}
 	return &AVBaseClient{
-		baseURL: baseURL,
-		httpClient: &http.Client{
-			Timeout: 30 * time.Second,
-		},
+		baseURL:    baseURL,
+		httpClient: newSourceHTTPClient(30 * time.Second),
 	}
 }
 
@@ -141,6 +139,31 @@ func (c *AVBaseClient) getTalentFilmographyPageBody(ctx context.Context, name st
 	return c.get(ctx, apiURL)
 }
 
+func (c *AVBaseClient) FetchMovieDetail(ctx context.Context, sourceMovieID string) (MovieDetail, error) {
+	body, err := c.getMovieDetailBody(ctx, sourceMovieID)
+	if _, ok := err.(avbaseStaleBuildError); ok {
+		c.clearBuildID()
+		body, err = c.getMovieDetailBody(ctx, sourceMovieID)
+	}
+	if err != nil {
+		return MovieDetail{}, err
+	}
+	var resp avbaseWorkDetailResponse
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return MovieDetail{}, err
+	}
+	return c.convertWorkDetailResponse(sourceMovieID, body, &resp), nil
+}
+
+func (c *AVBaseClient) getMovieDetailBody(ctx context.Context, sourceMovieID string) ([]byte, error) {
+	buildID, err := c.getBuildID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	apiURL := c.baseURL + "_next/data/" + url.PathEscape(buildID) + "/works/" + url.PathEscape(sourceMovieID) + ".json?id=" + url.QueryEscape(sourceMovieID)
+	return c.get(ctx, apiURL)
+}
+
 func (c *AVBaseClient) clearBuildID() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -214,6 +237,66 @@ func (c *AVBaseClient) convertTalentResponse(resp *avbaseTalentResponse) []Filmo
 	return items
 }
 
+func (c *AVBaseClient) convertWorkDetailResponse(sourceMovieID string, raw []byte, resp *avbaseWorkDetailResponse) MovieDetail {
+	work := resp.PageProps.Work
+	if sourceMovieID == "" {
+		sourceMovieID, _, _ = avbaseMovieIdentity(work.Prefix, work.WorkID)
+	}
+	rawNumber := strings.TrimSpace(work.WorkID)
+	normalizedNumber := normalizeMovieNumber(rawNumber)
+	displayNumber := displayDVDID(firstNonEmpty(rawNumber, sourceMovieID))
+	var releaseDate *time.Time
+	if parsed, err := time.Parse("2006-01-02", work.MinDate); err == nil {
+		releaseDate = &parsed
+	}
+	categoryNames := make([]string, 0, len(work.Genres))
+	for _, genre := range work.Genres {
+		if name := strings.TrimSpace(genre.Name); name != "" {
+			categoryNames = append(categoryNames, name)
+		}
+	}
+	actorNames := make([]string, 0, len(work.Actors))
+	for _, actor := range work.Actors {
+		if name := strings.TrimSpace(actor.Name); name != "" {
+			actorNames = append(actorNames, name)
+		}
+	}
+	sampleImageURLs := make([]string, 0, len(work.SampleImages))
+	for _, image := range work.SampleImages {
+		if imageURL := strings.TrimSpace(firstNonEmpty(image.URL, image.ImageURL)); imageURL != "" {
+			sampleImageURLs = append(sampleImageURLs, imageURL)
+		}
+	}
+	var runtimeMins *int
+	if work.Duration > 0 {
+		runtimeMins = &work.Duration
+	} else if work.RuntimeMins > 0 {
+		runtimeMins = &work.RuntimeMins
+	}
+	return MovieDetail{
+		Source:           avbaseSourceName,
+		SourceMovieID:    sourceMovieID,
+		SourceURL:        c.baseURL + "works/" + url.PathEscape(sourceMovieID),
+		RawNumber:        rawNumber,
+		NormalizedNumber: normalizedNumber,
+		DisplayNumber:    displayNumber,
+		Title:            work.Title,
+		ReleaseDate:      releaseDate,
+		RuntimeMins:      runtimeMins,
+		MakerName:        work.Maker.Name,
+		LabelName:        work.Label.Name,
+		SeriesName:       work.Series.Name,
+		CategoryNames:    categoryNames,
+		ActorNames:       actorNames,
+		CoverURL:         firstNonEmpty(work.ImageURL, work.CoverURL),
+		CoverThumbURL:    firstNonEmpty(work.ThumbnailURL, work.CoverThumbURL),
+		SampleImageURLs:  sampleImageURLs,
+		SampleMovieURL:   work.SampleMovieURL,
+		RawData:          raw,
+		FetchedAt:        time.Now().UTC(),
+	}
+}
+
 type avbaseTalentResponse struct {
 	PageProps struct {
 		Talent struct {
@@ -235,4 +318,39 @@ type avbaseWorkResponse struct {
 	Actors  []struct {
 		Name string `json:"name"`
 	} `json:"actors"`
+}
+
+type avbaseWorkDetailResponse struct {
+	PageProps struct {
+		Work avbaseWorkDetail `json:"work"`
+	} `json:"pageProps"`
+}
+
+type avbaseWorkDetail struct {
+	ID             int                `json:"id"`
+	Prefix         string             `json:"prefix"`
+	WorkID         string             `json:"work_id"`
+	Title          string             `json:"title"`
+	MinDate        string             `json:"min_date"`
+	Duration       int                `json:"duration"`
+	RuntimeMins    int                `json:"runtime_mins"`
+	ImageURL       string             `json:"image_url"`
+	CoverURL       string             `json:"cover_url"`
+	ThumbnailURL   string             `json:"thumbnail_url"`
+	CoverThumbURL  string             `json:"cover_thumb_url"`
+	SampleMovieURL string             `json:"sample_movie_url"`
+	Maker          avbaseNamedValue   `json:"maker"`
+	Label          avbaseNamedValue   `json:"label"`
+	Series         avbaseNamedValue   `json:"series"`
+	Genres         []avbaseNamedValue `json:"genres"`
+	Actors         []avbaseNamedValue `json:"actors"`
+	SampleImages   []struct {
+		URL      string `json:"url"`
+		ImageURL string `json:"image_url"`
+	} `json:"sample_images"`
+}
+
+type avbaseNamedValue struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
 }

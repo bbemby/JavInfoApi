@@ -103,6 +103,81 @@ func TestAVBaseGetAllTalentFilmographyRefreshesStaleBuildID(t *testing.T) {
 	}
 }
 
+func TestAVBaseFetchMovieDetail(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/":
+			_, _ = w.Write([]byte(`<script id="__NEXT_DATA__" type="application/json">{"buildId":"build123"}</script>`))
+		case strings.HasPrefix(r.URL.Path, "/_next/data/build123/works/"):
+			if r.URL.Query().Get("id") != "prestige:SIVR-438" {
+				t.Fatalf("id query = %q", r.URL.Query().Get("id"))
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"pageProps": {
+					"work": {
+						"id": 99,
+						"prefix": "prestige",
+						"work_id": "SIVR-438",
+						"title": "detail title",
+						"min_date": "2024-01-02",
+						"duration": 120,
+						"maker": {"name": "Prestige"},
+						"label": {"name": "SIVR"},
+						"series": {"name": "Series Name"},
+						"genres": [{"name": "Drama"}, {"name": "HD"}],
+						"actors": [{"name": "糸井瑠花"}, {"name": "共演者"}],
+						"image_url": "https://img.example/full.jpg",
+						"thumbnail_url": "https://img.example/thumb.jpg",
+						"sample_images": [{"url": "https://img.example/1.jpg"}, {"url": "https://img.example/2.jpg"}],
+						"sample_movie_url": "https://movie.example/sample.mp4"
+					}
+				}
+			}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client := NewAVBaseClientWithBaseURL(server.URL + "/")
+	detail, err := client.FetchMovieDetail(context.Background(), "prestige:SIVR-438")
+	if err != nil {
+		t.Fatalf("FetchMovieDetail returned error: %v", err)
+	}
+
+	if detail.Source != avbaseSourceName || detail.SourceMovieID != "prestige:SIVR-438" {
+		t.Fatalf("unexpected source identity: %+v", detail)
+	}
+	if detail.RawNumber != "SIVR-438" || detail.NormalizedNumber != "SIVR438" || detail.DisplayNumber != "SIVR-438" {
+		t.Fatalf("unexpected number fields: %+v", detail)
+	}
+	if detail.Title != "detail title" || detail.ReleaseDate == nil || detail.ReleaseDate.Format("2006-01-02") != "2024-01-02" {
+		t.Fatalf("unexpected title/date: %+v", detail)
+	}
+	if detail.RuntimeMins == nil || *detail.RuntimeMins != 120 {
+		t.Fatalf("runtime = %+v, want 120", detail.RuntimeMins)
+	}
+	if detail.MakerName != "Prestige" || detail.LabelName != "SIVR" || detail.SeriesName != "Series Name" {
+		t.Fatalf("unexpected maker fields: %+v", detail)
+	}
+	if len(detail.CategoryNames) != 2 || detail.CategoryNames[0] != "Drama" {
+		t.Fatalf("categories = %+v", detail.CategoryNames)
+	}
+	if len(detail.ActorNames) != 2 || detail.ActorNames[1] != "共演者" {
+		t.Fatalf("actors = %+v", detail.ActorNames)
+	}
+	if detail.CoverURL != "https://img.example/full.jpg" || detail.CoverThumbURL != "https://img.example/thumb.jpg" {
+		t.Fatalf("unexpected covers: %+v", detail)
+	}
+	if len(detail.SampleImageURLs) != 2 || detail.SampleMovieURL != "https://movie.example/sample.mp4" {
+		t.Fatalf("unexpected samples: %+v", detail)
+	}
+	if len(detail.RawData) == 0 {
+		t.Fatal("expected raw data")
+	}
+}
+
 func TestAVBaseGetRejectsOversizedResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(strings.Repeat("x", avbaseMaxResponseBytes+1)))

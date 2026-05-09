@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -172,6 +174,285 @@ func upsertSupplementFieldValues(ctx context.Context, tx pgx.Tx, supplementID in
 	return nil
 }
 
+func (r *supplementRepository) UpsertSourceMovieDetail(ctx context.Context, detail MovieDetail) error {
+	fetchedAt := detail.FetchedAt
+	if fetchedAt.IsZero() {
+		fetchedAt = time.Now().UTC()
+	}
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO source_movie_details (
+			source, source_movie_id, source_url, raw_number, normalized_number,
+			title, release_date, runtime_mins, cover_url, maker_name, label_name,
+			series_name, genres, actor_names, sample_image_urls, raw_data, fetched_at
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+		ON CONFLICT (source, source_movie_id) DO UPDATE SET
+			source_url = EXCLUDED.source_url,
+			raw_number = EXCLUDED.raw_number,
+			normalized_number = EXCLUDED.normalized_number,
+			title = EXCLUDED.title,
+			release_date = EXCLUDED.release_date,
+			runtime_mins = EXCLUDED.runtime_mins,
+			cover_url = EXCLUDED.cover_url,
+			maker_name = EXCLUDED.maker_name,
+			label_name = EXCLUDED.label_name,
+			series_name = EXCLUDED.series_name,
+			genres = EXCLUDED.genres,
+			actor_names = EXCLUDED.actor_names,
+			sample_image_urls = EXCLUDED.sample_image_urls,
+			raw_data = EXCLUDED.raw_data,
+			fetched_at = EXCLUDED.fetched_at
+	`, detail.Source, detail.SourceMovieID, nullEmpty(detail.SourceURL), nullEmpty(detail.RawNumber),
+		nullEmpty(detail.NormalizedNumber), nullEmpty(detail.Title), detail.ReleaseDate, detail.RuntimeMins,
+		nullEmpty(firstNonEmpty(detail.CoverURL, detail.CoverThumbURL)), nullEmpty(detail.MakerName),
+		nullEmpty(detail.LabelName), nullEmpty(detail.SeriesName), detail.CategoryNames, detail.ActorNames,
+		detail.SampleImageURLs, detail.RawData, fetchedAt)
+	return err
+}
+
+func (r *supplementRepository) FindSupplementMovieForDetail(ctx context.Context, detail MovieDetail) (int64, error) {
+	if detail.Source != "" && detail.SourceMovieID != "" {
+		var supplementID int64
+		err := r.pool.QueryRow(ctx, `
+			SELECT supplement_movie_id
+			FROM supplement_movie_identities
+			WHERE source = $1 AND source_movie_id = $2
+			LIMIT 1
+		`, detail.Source, detail.SourceMovieID).Scan(&supplementID)
+		if err == nil {
+			return supplementID, nil
+		}
+		if err != pgx.ErrNoRows {
+			return 0, err
+		}
+	}
+
+	normalizedNumber := detail.NormalizedNumber
+	if normalizedNumber == "" {
+		normalizedNumber = normalizeMovieNumber(firstNonEmpty(detail.RawNumber, detail.DisplayNumber, detail.SourceMovieID))
+	}
+	if normalizedNumber == "" {
+		return 0, fmt.Errorf("movie detail has no usable identity: source=%s source_movie_id=%s", detail.Source, detail.SourceMovieID)
+	}
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+
+	matchedContentID, err := findR18ContentID(ctx, tx, normalizedNumber)
+	if err != nil {
+		return 0, err
+	}
+	status := "candidate"
+	confidence := 0.750
+	if matchedContentID != "" {
+		status = "matched_r18"
+		confidence = 0.950
+	}
+
+	var supplementID int64
+	err = tx.QueryRow(ctx, `
+		INSERT INTO supplement_movies (canonical_number, title, release_date, cover_url, matched_content_id, status, confidence, updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,NOW())
+		ON CONFLICT (canonical_number) WHERE canonical_number IS NOT NULL DO UPDATE SET
+			title = COALESCE(EXCLUDED.title, supplement_movies.title),
+			release_date = COALESCE(EXCLUDED.release_date, supplement_movies.release_date),
+			cover_url = COALESCE(EXCLUDED.cover_url, supplement_movies.cover_url),
+			matched_content_id = COALESCE(supplement_movies.matched_content_id, EXCLUDED.matched_content_id),
+			status = CASE WHEN EXCLUDED.matched_content_id IS NOT NULL THEN 'matched_r18' ELSE supplement_movies.status END,
+			confidence = GREATEST(supplement_movies.confidence, EXCLUDED.confidence),
+			updated_at = NOW()
+		RETURNING id
+	`, normalizedNumber, nullEmpty(detail.Title), detail.ReleaseDate, nullEmpty(firstNonEmpty(detail.CoverURL, detail.CoverThumbURL)),
+		nullEmpty(matchedContentID), status, confidence).Scan(&supplementID)
+	if err != nil {
+		return 0, err
+	}
+
+	if detail.Source != "" && detail.SourceMovieID != "" {
+		_, err = tx.Exec(ctx, `
+			INSERT INTO supplement_movie_identities (
+				supplement_movie_id, source, source_movie_id, source_url,
+				raw_number, normalized_number, confidence
+			) VALUES ($1,$2,$3,$4,$5,$6,$7)
+			ON CONFLICT (source, source_movie_id) DO UPDATE SET
+				supplement_movie_id = EXCLUDED.supplement_movie_id,
+				source_url = EXCLUDED.source_url,
+				raw_number = EXCLUDED.raw_number,
+				normalized_number = EXCLUDED.normalized_number,
+				confidence = GREATEST(supplement_movie_identities.confidence, EXCLUDED.confidence)
+		`, supplementID, detail.Source, detail.SourceMovieID, nullEmpty(detail.SourceURL),
+			nullEmpty(detail.RawNumber), nullEmpty(normalizedNumber), confidence)
+		if err != nil {
+			return 0, err
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return supplementID, nil
+}
+
+func (r *supplementRepository) UpsertSupplementMovieFieldValues(ctx context.Context, supplementMovieID int64, detail MovieDetail) error {
+	fields, err := movieDetailFieldValues(detail)
+	if err != nil {
+		return err
+	}
+	fetchedAt := detail.FetchedAt
+	if fetchedAt.IsZero() {
+		fetchedAt = time.Now().UTC()
+	}
+	for fieldName, fieldValue := range fields {
+		if _, err := r.pool.Exec(ctx, `
+			INSERT INTO supplement_movie_field_values (supplement_movie_id, field_name, field_value, source, confidence, fetched_at)
+			VALUES ($1,$2,$3,$4,$5,$6)
+			ON CONFLICT (supplement_movie_id, field_name, source) DO UPDATE SET
+				field_value = EXCLUDED.field_value,
+				confidence = GREATEST(supplement_movie_field_values.confidence, EXCLUDED.confidence),
+				fetched_at = EXCLUDED.fetched_at
+		`, supplementMovieID, fieldName, fieldValue, detail.Source, 0.850, fetchedAt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *supplementRepository) RefreshResolvedMovie(ctx context.Context, supplementMovieID int64) (int, error) {
+	result, err := r.pool.Exec(ctx, `
+		INSERT INTO resolved_videos (
+			resolved_id, primary_content_id, supplement_movie_id, canonical_number, dvd_id,
+			title_en, title_ja, runtime_mins, release_date,
+			jacket_thumb_url, jacket_full_url, sample_url, service_code,
+			data_origin, completeness_score, updated_at
+		)
+		SELECT
+			'supp:' || sm.id::text,
+			NULL,
+			sm.id,
+			sm.canonical_number,
+			CASE
+				WHEN sm.canonical_number ~ '^FC2PPV[0-9]+$' THEN regexp_replace(sm.canonical_number, '^FC2PPV([0-9]+)$', 'FC2-PPV-\1')
+				WHEN sm.canonical_number ~ '^[A-Z]+[0-9].*$' THEN regexp_replace(sm.canonical_number, '^([A-Z]+)([0-9].*)$', '\1-\2')
+				ELSE sm.canonical_number
+			END,
+			NULL,
+			COALESCE(title_field.field_value, sm.title),
+			runtime_field.field_value::integer,
+			COALESCE(release_field.field_value::date, sm.release_date),
+			COALESCE(cover_thumb_field.field_value, cover_field.field_value, sm.cover_url),
+			COALESCE(cover_field.field_value, sm.cover_url),
+			sample_field.field_value,
+			'supplement',
+			'supplement',
+			(CASE WHEN COALESCE(title_field.field_value, sm.title) IS NOT NULL THEN 1 ELSE 0 END) +
+			(CASE WHEN COALESCE(release_field.field_value::date, sm.release_date) IS NOT NULL THEN 1 ELSE 0 END) +
+			(CASE WHEN COALESCE(cover_field.field_value, sm.cover_url) IS NOT NULL THEN 1 ELSE 0 END) +
+			(CASE WHEN runtime_field.field_value IS NOT NULL THEN 1 ELSE 0 END),
+			NOW()
+		FROM supplement_movies sm
+		LEFT JOIN LATERAL (
+			SELECT field_value FROM supplement_movie_field_values
+			WHERE supplement_movie_id = sm.id AND field_name = 'title'
+			ORDER BY confidence DESC, fetched_at DESC
+			LIMIT 1
+		) title_field ON true
+		LEFT JOIN LATERAL (
+			SELECT field_value FROM supplement_movie_field_values
+			WHERE supplement_movie_id = sm.id AND field_name = 'release_date'
+			ORDER BY confidence DESC, fetched_at DESC
+			LIMIT 1
+		) release_field ON true
+		LEFT JOIN LATERAL (
+			SELECT field_value FROM supplement_movie_field_values
+			WHERE supplement_movie_id = sm.id AND field_name = 'runtime_mins'
+			ORDER BY confidence DESC, fetched_at DESC
+			LIMIT 1
+		) runtime_field ON true
+		LEFT JOIN LATERAL (
+			SELECT field_value FROM supplement_movie_field_values
+			WHERE supplement_movie_id = sm.id AND field_name = 'cover_url'
+			ORDER BY confidence DESC, fetched_at DESC
+			LIMIT 1
+		) cover_field ON true
+		LEFT JOIN LATERAL (
+			SELECT field_value FROM supplement_movie_field_values
+			WHERE supplement_movie_id = sm.id AND field_name = 'cover_thumb_url'
+			ORDER BY confidence DESC, fetched_at DESC
+			LIMIT 1
+		) cover_thumb_field ON true
+		LEFT JOIN LATERAL (
+			SELECT field_value FROM supplement_movie_field_values
+			WHERE supplement_movie_id = sm.id AND field_name = 'sample_movie_url'
+			ORDER BY confidence DESC, fetched_at DESC
+			LIMIT 1
+		) sample_field ON true
+		WHERE sm.id = $1
+		ON CONFLICT (resolved_id) DO UPDATE SET
+			supplement_movie_id = EXCLUDED.supplement_movie_id,
+			canonical_number = EXCLUDED.canonical_number,
+			dvd_id = EXCLUDED.dvd_id,
+			title_ja = EXCLUDED.title_ja,
+			runtime_mins = EXCLUDED.runtime_mins,
+			release_date = EXCLUDED.release_date,
+			jacket_thumb_url = EXCLUDED.jacket_thumb_url,
+			jacket_full_url = EXCLUDED.jacket_full_url,
+			sample_url = EXCLUDED.sample_url,
+			service_code = EXCLUDED.service_code,
+			data_origin = EXCLUDED.data_origin,
+			completeness_score = EXCLUDED.completeness_score,
+			updated_at = NOW()
+	`, supplementMovieID)
+	if err != nil {
+		return 0, err
+	}
+	return int(result.RowsAffected()), nil
+}
+
+func movieDetailFieldValues(detail MovieDetail) (map[string]string, error) {
+	fields := map[string]string{
+		"title":             detail.Title,
+		"raw_number":        detail.RawNumber,
+		"normalized_number": detail.NormalizedNumber,
+		"display_number":    detail.DisplayNumber,
+		"maker_name":        detail.MakerName,
+		"label_name":        detail.LabelName,
+		"series_name":       detail.SeriesName,
+		"cover_url":         detail.CoverURL,
+		"cover_thumb_url":   detail.CoverThumbURL,
+		"sample_movie_url":  detail.SampleMovieURL,
+		"source_url":        detail.SourceURL,
+	}
+	if detail.ReleaseDate != nil {
+		fields["release_date"] = detail.ReleaseDate.Format("2006-01-02")
+	}
+	if detail.RuntimeMins != nil {
+		fields["runtime_mins"] = strconv.Itoa(*detail.RuntimeMins)
+	}
+	jsonFields := map[string][]string{
+		"category_names":    detail.CategoryNames,
+		"actor_names":       detail.ActorNames,
+		"sample_image_urls": detail.SampleImageURLs,
+	}
+	for fieldName, values := range jsonFields {
+		if len(values) == 0 {
+			continue
+		}
+		raw, err := json.Marshal(values)
+		if err != nil {
+			return nil, err
+		}
+		fields[fieldName] = string(raw)
+	}
+	for fieldName, fieldValue := range fields {
+		if strings.TrimSpace(fieldValue) == "" {
+			delete(fields, fieldName)
+		}
+	}
+	return fields, nil
+}
+
 func findR18ContentID(ctx context.Context, tx pgx.Tx, normalizedNumber string) (string, error) {
 	if normalizedNumber == "" {
 		return "", nil
@@ -282,7 +563,11 @@ func (r *supplementRepository) RefreshResolvedActress(ctx context.Context, actre
 			NULL,
 			sm.id,
 			sm.canonical_number,
-			sm.canonical_number,
+			CASE
+				WHEN sm.canonical_number ~ '^FC2PPV[0-9]+$' THEN regexp_replace(sm.canonical_number, '^FC2PPV([0-9]+)$', 'FC2-PPV-\1')
+				WHEN sm.canonical_number ~ '^[A-Z]+[0-9].*$' THEN regexp_replace(sm.canonical_number, '^([A-Z]+)([0-9].*)$', '\1-\2')
+				ELSE sm.canonical_number
+			END,
 			NULL,
 			sm.title,
 			NULL,
@@ -531,7 +816,7 @@ func (r *supplementRepository) CreateSupplementJob(ctx context.Context, source, 
 	job, err := scanSupplementJob(r.pool.QueryRow(ctx, `
 		INSERT INTO source_fetch_jobs (source, job_type, local_actress_id, status, created_at)
 		VALUES ($1,$2,$3,'queued',NOW())
-		RETURNING id, source, job_type, local_actress_id, source_actor_id, source_actor_name,
+		RETURNING id, source, job_type, local_actress_id, source_actor_id, source_actor_name, source_movie_id,
 			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
 			supplement_created, matched_r18, resolved_refreshed, created_at
 	`, source, jobType, actressID))
@@ -543,9 +828,31 @@ func (r *supplementRepository) CreateSupplementJob(ctx context.Context, source, 
 	return job, false, err
 }
 
+func (r *supplementRepository) CreateSupplementMovieDetailJob(ctx context.Context, source, sourceMovieID string) (SupplementJob, bool, error) {
+	if existing, err := r.GetActiveSupplementMovieDetailJob(ctx, source, sourceMovieID); err == nil {
+		return existing, true, nil
+	} else if err != pgx.ErrNoRows {
+		return SupplementJob{}, false, err
+	}
+
+	job, err := scanSupplementJob(r.pool.QueryRow(ctx, `
+		INSERT INTO source_fetch_jobs (source, job_type, source_movie_id, status, created_at)
+		VALUES ($1,'movie_detail',$2,'queued',NOW())
+		RETURNING id, source, job_type, local_actress_id, source_actor_id, source_actor_name, source_movie_id,
+			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
+			supplement_created, matched_r18, resolved_refreshed, created_at
+	`, source, sourceMovieID))
+	if err != nil {
+		if existing, existingErr := r.GetActiveSupplementMovieDetailJob(ctx, source, sourceMovieID); existingErr == nil {
+			return existing, true, nil
+		}
+	}
+	return job, false, err
+}
+
 func (r *supplementRepository) GetActiveSupplementJob(ctx context.Context, source, jobType string, actressID int) (SupplementJob, error) {
 	return scanSupplementJob(r.pool.QueryRow(ctx, `
-		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name,
+		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name, source_movie_id,
 			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
 			supplement_created, matched_r18, resolved_refreshed, created_at
 		FROM source_fetch_jobs
@@ -553,6 +860,18 @@ func (r *supplementRepository) GetActiveSupplementJob(ctx context.Context, sourc
 		ORDER BY created_at DESC, id DESC
 		LIMIT 1
 	`, source, jobType, actressID))
+}
+
+func (r *supplementRepository) GetActiveSupplementMovieDetailJob(ctx context.Context, source, sourceMovieID string) (SupplementJob, error) {
+	return scanSupplementJob(r.pool.QueryRow(ctx, `
+		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name, source_movie_id,
+			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
+			supplement_created, matched_r18, resolved_refreshed, created_at
+		FROM source_fetch_jobs
+		WHERE source = $1 AND job_type = 'movie_detail' AND source_movie_id = $2 AND status IN ('queued', 'running')
+		ORDER BY created_at DESC, id DESC
+		LIMIT 1
+	`, source, sourceMovieID))
 }
 
 func (r *supplementRepository) MarkSupplementJobRunning(ctx context.Context, jobID int64) error {
@@ -573,6 +892,17 @@ func (r *supplementRepository) MarkSupplementJobSucceeded(ctx context.Context, j
 		WHERE id = $1
 	`, jobID, result.ActressName, result.TotalFound, result.SourceInserted, result.SourceUpdated,
 		result.SupplementCreated, result.MatchedR18, result.ResolvedRefreshed)
+	return err
+}
+
+func (r *supplementRepository) MarkSupplementMovieDetailJobSucceeded(ctx context.Context, jobID int64, result *MovieDetailResult) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE source_fetch_jobs
+		SET status = 'succeeded', finished_at = NOW(), source_movie_id = $2,
+			total_found = 1, inserted_count = 1, updated_count = 0,
+			supplement_created = 0, matched_r18 = 0, resolved_refreshed = $3, last_error = NULL
+		WHERE id = $1
+	`, jobID, result.SourceMovieID, result.ResolvedRefreshed)
 	return err
 }
 
@@ -614,7 +944,7 @@ func (r *supplementRepository) MarkSupplementJobCanceled(ctx context.Context, jo
 
 func (r *supplementRepository) GetSupplementJob(ctx context.Context, jobID int64) (SupplementJob, error) {
 	return scanSupplementJob(r.pool.QueryRow(ctx, `
-		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name,
+		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name, source_movie_id,
 			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
 			supplement_created, matched_r18, resolved_refreshed, created_at
 		FROM source_fetch_jobs
@@ -650,7 +980,7 @@ func (r *supplementRepository) ListSupplementJobs(ctx context.Context, q Supplem
 	offset := (q.Page - 1) * q.PageSize
 	args = append(args, q.PageSize, offset)
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name,
+		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name, source_movie_id,
 			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
 			supplement_created, matched_r18, resolved_refreshed, created_at
 		FROM source_fetch_jobs
@@ -678,7 +1008,7 @@ func (r *supplementRepository) GetSupplementActressStatus(ctx context.Context, a
 	status := SupplementActressStatus{ActressID: actressID, Source: source}
 
 	lastJob, err := scanSupplementJob(r.pool.QueryRow(ctx, `
-		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name,
+		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name, source_movie_id,
 			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
 			supplement_created, matched_r18, resolved_refreshed, created_at
 		FROM source_fetch_jobs
@@ -748,6 +1078,39 @@ func (r *supplementRepository) ListSupplementMovies(ctx context.Context, q Suppl
 	if q.Q != "" {
 		whereClause += fmt.Sprintf(" AND (sm.canonical_number ILIKE $%d OR sm.title ILIKE $%d OR sm.matched_content_id ILIKE $%d OR smi.source_movie_id ILIKE $%d)", argIndex, argIndex, argIndex, argIndex)
 		args = append(args, "%"+q.Q+"%")
+		argIndex++
+	}
+	if q.MissingCover != nil {
+		if *q.MissingCover {
+			whereClause += " AND sm.cover_url IS NULL AND NOT EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name IN ('cover_url','cover_thumb_url') AND f.field_value <> '')"
+		} else {
+			whereClause += " AND (sm.cover_url IS NOT NULL OR EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name IN ('cover_url','cover_thumb_url') AND f.field_value <> ''))"
+		}
+	}
+	if q.MissingRuntime != nil {
+		if *q.MissingRuntime {
+			whereClause += " AND NOT EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'runtime_mins' AND f.field_value <> '')"
+		} else {
+			whereClause += " AND EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'runtime_mins' AND f.field_value <> '')"
+		}
+	}
+	if q.MissingMaker != nil {
+		if *q.MissingMaker {
+			whereClause += " AND NOT EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'maker_name' AND f.field_value <> '')"
+		} else {
+			whereClause += " AND EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'maker_name' AND f.field_value <> '')"
+		}
+	}
+	if q.MissingCategories != nil {
+		if *q.MissingCategories {
+			whereClause += " AND NOT EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'category_names' AND f.field_value <> '')"
+		} else {
+			whereClause += " AND EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'category_names' AND f.field_value <> '')"
+		}
+	}
+	if q.MaxCompleteness >= 0 {
+		whereClause += fmt.Sprintf(" AND EXISTS (SELECT 1 FROM resolved_videos rv WHERE rv.supplement_movie_id = sm.id AND rv.completeness_score <= $%d)", argIndex)
+		args = append(args, q.MaxCompleteness)
 		argIndex++
 	}
 
@@ -841,7 +1204,7 @@ type rowScanner interface {
 func scanSupplementJob(row rowScanner) (SupplementJob, error) {
 	var job SupplementJob
 	err := row.Scan(
-		&job.ID, &job.Source, &job.JobType, &job.LocalActressID, &job.SourceActorID, &job.SourceActorName,
+		&job.ID, &job.Source, &job.JobType, &job.LocalActressID, &job.SourceActorID, &job.SourceActorName, &job.SourceMovieID,
 		&job.Status, &job.StartedAt, &job.FinishedAt, &job.LastError, &job.TotalFound, &job.InsertedCount, &job.UpdatedCount,
 		&job.SupplementCreated, &job.MatchedR18, &job.ResolvedRefreshed, &job.CreatedAt,
 	)
@@ -862,6 +1225,12 @@ func scanSupplementMovieSummary(row rowScanner) (SupplementMovieSummary, error) 
 	if td, ok := releaseDate.(time.Time); ok {
 		formatted := td.Format("2006-01-02")
 		movie.ReleaseDate = &formatted
+	}
+	if movie.CanonicalNumber != nil {
+		dvdID := displayDVDID(*movie.CanonicalNumber)
+		if dvdID != "" {
+			movie.DvdID = &dvdID
+		}
 	}
 	return movie, nil
 }

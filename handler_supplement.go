@@ -39,7 +39,16 @@ func supplementAdminMiddleware(token string) gin.HandlerFunc {
 }
 
 func isRetryableSupplementJob(job SupplementJob) bool {
-	return job.JobType == "actress_filmography" && job.LocalActressID != nil && job.Source == avbaseSourceName && job.Status == "failed"
+	if job.Source != avbaseSourceName || job.Status != "failed" {
+		return false
+	}
+	if job.JobType == "actress_filmography" {
+		return job.LocalActressID != nil
+	}
+	if job.JobType == "movie_detail" {
+		return job.SourceMovieID != nil && strings.TrimSpace(*job.SourceMovieID) != ""
+	}
+	return false
 }
 
 func shouldStartSupplementJob(job SupplementJob, existing bool) bool {
@@ -71,6 +80,40 @@ func supplementActressFilmography(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+func supplementMovieDetail(c *gin.Context) {
+	source := c.DefaultQuery("source", avbaseSourceName)
+	provider, ok := newDetailProvider(source)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported detail source: " + source})
+		return
+	}
+	sourceMovieID := strings.TrimSpace(c.Query("source_movie_id"))
+	if sourceMovieID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "source_movie_id is required"})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Minute)
+	defer cancel()
+
+	service := NewMovieDetailService(provider, newSupplementRepository(pool))
+	result, err := service.EnrichMovie(ctx, sourceMovieID)
+	if err != nil {
+		writeSupplementError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+func newDetailProvider(source string) (DetailProvider, bool) {
+	switch source {
+	case avbaseSourceName:
+		return NewAVBaseClient(), true
+	default:
+		return nil, false
+	}
+}
+
 func createSupplementFilmographyJob(c *gin.Context) {
 	id, ok := parsePositiveIDParam(c, "id")
 	if !ok {
@@ -98,6 +141,91 @@ func createSupplementFilmographyJob(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusAccepted, SupplementJobStartResult{JobID: job.ID, Status: job.Status, Existing: existing})
+}
+
+func createSupplementMovieDetailJob(c *gin.Context) {
+	source := c.DefaultQuery("source", avbaseSourceName)
+	if _, ok := newDetailProvider(source); !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported detail source: " + source})
+		return
+	}
+	sourceMovieID := strings.TrimSpace(c.Query("source_movie_id"))
+	if sourceMovieID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "source_movie_id is required"})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+	defer cancel()
+
+	repo := newSupplementRepository(pool)
+	job, existing, err := repo.CreateSupplementMovieDetailJob(ctx, source, sourceMovieID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	if shouldStartSupplementJob(job, existing) {
+		go runSupplementMovieDetailJob(job.ID, source, sourceMovieID)
+	}
+	c.JSON(http.StatusAccepted, SupplementJobStartResult{JobID: job.ID, Status: job.Status, Existing: existing})
+}
+
+func createSupplementMovieDetailBatchJobs(c *gin.Context) {
+	source := c.DefaultQuery("source", avbaseSourceName)
+	if _, ok := newDetailProvider(source); !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported detail source: " + source})
+		return
+	}
+	limit := getQueryInt(c, "limit", 20)
+	if limit < 1 || limit > 100 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "limit must be between 1 and 100"})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
+	defer cancel()
+
+	repo := newSupplementRepository(pool)
+	movies, _, err := repo.ListSupplementMovies(ctx, SupplementMovieQuery{
+		Page:              1,
+		PageSize:          limit,
+		Source:            source,
+		Matched:           parseOptionalBoolQuery(c, "matched"),
+		LocalActressID:    getQueryInt(c, "actress_id", 0),
+		Q:                 c.Query("q"),
+		MissingCover:      parseOptionalBoolQuery(c, "missing_cover"),
+		MissingRuntime:    parseOptionalBoolQuery(c, "missing_runtime"),
+		MissingMaker:      parseOptionalBoolQuery(c, "missing_maker"),
+		MissingCategories: parseOptionalBoolQuery(c, "missing_categories"),
+		MaxCompleteness:   getQueryInt(c, "max_completeness", -1),
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	result := SupplementMovieDetailBatchJobResult{JobIDs: []int64{}}
+	for _, movie := range movies {
+		if movie.SourceMovieID == nil || strings.TrimSpace(*movie.SourceMovieID) == "" {
+			result.Skipped++
+			continue
+		}
+		job, existing, err := repo.CreateSupplementMovieDetailJob(ctx, source, *movie.SourceMovieID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		result.JobIDs = append(result.JobIDs, job.ID)
+		if existing {
+			result.Existing++
+			continue
+		}
+		result.Queued++
+		if shouldStartSupplementJob(job, existing) {
+			go runSupplementMovieDetailJob(job.ID, source, *movie.SourceMovieID)
+		}
+	}
+	c.JSON(http.StatusAccepted, result)
 }
 
 func runSupplementFilmographyJob(jobID int64, actressID int, source string) {
@@ -130,6 +258,37 @@ func runSupplementFilmographyJob(jobID int64, actressID int, source string) {
 		return
 	}
 	_ = repo.MarkSupplementJobSucceeded(ctx, jobID, result)
+}
+
+func runSupplementMovieDetailJob(jobID int64, source, sourceMovieID string) {
+	select {
+	case supplementJobTokens <- struct{}{}:
+		defer func() { <-supplementJobTokens }()
+	default:
+		_ = newSupplementRepository(pool).MarkSupplementJobFailed(context.Background(), jobID, errors.New("supplement job concurrency limit reached"))
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	repo := newSupplementRepository(pool)
+	if err := repo.MarkSupplementJobRunning(ctx, jobID); err != nil {
+		_ = repo.MarkSupplementJobFailed(context.Background(), jobID, err)
+		return
+	}
+	provider, ok := newDetailProvider(source)
+	if !ok {
+		_ = repo.MarkSupplementJobFailed(ctx, jobID, errors.New("unsupported detail source: "+source))
+		return
+	}
+	service := NewMovieDetailService(provider, repo)
+	result, err := service.EnrichMovie(ctx, sourceMovieID)
+	if err != nil {
+		_ = repo.MarkSupplementJobFailed(ctx, jobID, err)
+		return
+	}
+	_ = repo.MarkSupplementMovieDetailJobSucceeded(ctx, jobID, result)
 }
 
 func listSupplementJobs(c *gin.Context) {
@@ -211,17 +370,27 @@ func retrySupplementJob(c *gin.Context) {
 		return
 	}
 	if !isRetryableSupplementJob(job) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "job is retryable only when it is a failed avbase actress_filmography job"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "job is retryable only when it is a failed avbase actress_filmography or movie_detail job"})
 		return
 	}
 
-	newJob, existing, err := repo.CreateSupplementJob(ctx, job.Source, job.JobType, *job.LocalActressID)
+	var newJob SupplementJob
+	var existing bool
+	if job.JobType == "movie_detail" && job.SourceMovieID != nil {
+		newJob, existing, err = repo.CreateSupplementMovieDetailJob(ctx, job.Source, *job.SourceMovieID)
+	} else {
+		newJob, existing, err = repo.CreateSupplementJob(ctx, job.Source, job.JobType, *job.LocalActressID)
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 	if shouldStartSupplementJob(newJob, existing) {
-		go runSupplementFilmographyJob(newJob.ID, *job.LocalActressID, job.Source)
+		if newJob.JobType == "movie_detail" && job.SourceMovieID != nil {
+			go runSupplementMovieDetailJob(newJob.ID, job.Source, *job.SourceMovieID)
+		} else {
+			go runSupplementFilmographyJob(newJob.ID, *job.LocalActressID, job.Source)
+		}
 	}
 
 	c.JSON(http.StatusAccepted, SupplementJobStartResult{JobID: newJob.ID, Status: newJob.Status, Existing: existing})
@@ -336,12 +505,17 @@ func listSupplementMovies(c *gin.Context) {
 	defer cancel()
 
 	movies, totalCount, err := newSupplementRepository(pool).ListSupplementMovies(ctx, SupplementMovieQuery{
-		Page:           page,
-		PageSize:       pageSize,
-		Matched:        matched,
-		Source:         c.Query("source"),
-		LocalActressID: getQueryInt(c, "actress_id", 0),
-		Q:              c.Query("q"),
+		Page:              page,
+		PageSize:          pageSize,
+		Matched:           matched,
+		Source:            c.Query("source"),
+		LocalActressID:    getQueryInt(c, "actress_id", 0),
+		Q:                 c.Query("q"),
+		MissingCover:      parseOptionalBoolQuery(c, "missing_cover"),
+		MissingRuntime:    parseOptionalBoolQuery(c, "missing_runtime"),
+		MissingMaker:      parseOptionalBoolQuery(c, "missing_maker"),
+		MissingCategories: parseOptionalBoolQuery(c, "missing_categories"),
+		MaxCompleteness:   getQueryInt(c, "max_completeness", -1),
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})

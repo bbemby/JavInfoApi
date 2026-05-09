@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -17,6 +18,18 @@ func getQueryInt(c *gin.Context, key string, defaultVal int) int {
 		}
 	}
 	return defaultVal
+}
+
+func parseOptionalBoolQuery(c *gin.Context, key string) *bool {
+	raw := c.Query(key)
+	if raw == "" {
+		return nil
+	}
+	parsed, err := strconv.ParseBool(raw)
+	if err != nil {
+		return nil
+	}
+	return &parsed
 }
 
 func parsePositiveInt(s string) (int, error) {

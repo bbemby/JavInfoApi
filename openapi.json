@@ -1561,6 +1561,46 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "missing_cover",
+            "in": "query",
+            "description": "筛选缺少封面的影片；false 表示筛选已有封面",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "missing_runtime",
+            "in": "query",
+            "description": "筛选缺少时长的影片；false 表示筛选已有时长",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "missing_maker",
+            "in": "query",
+            "description": "筛选缺少厂商的影片；false 表示筛选已有厂商",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "missing_categories",
+            "in": "query",
+            "description": "筛选缺少分类的影片；false 表示筛选已有分类",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "max_completeness",
+            "in": "query",
+            "description": "筛选 completeness_score 小于等于该值的 resolved 影片",
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -1691,6 +1731,302 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SupplementJobRecoveryResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config": {
+      "patch": {
+        "summary": "更新运行时配置",
+        "description": "更新 JavInfoApi 运行时配置。目前用于接收 JavHub 推送的外部数据源代理地址。",
+        "operationId": "updateRuntimeConfig",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuntimeConfigPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "配置已更新",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeConfigResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/movies/detail": {
+      "post": {
+        "summary": "抓取补全影片详情",
+        "description": "从指定补全源抓取单部影片详情，写入 source_movie_details 和字段补全层，并刷新该影片的 resolved 输出。当前支持 avbase。",
+        "operationId": "supplementMovieDetail",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "description": "详情来源，当前支持 avbase",
+            "schema": {
+              "type": "string",
+              "default": "avbase"
+            }
+          },
+          {
+            "name": "source_movie_id",
+            "in": "query",
+            "required": true,
+            "description": "来源影片 ID，例如 prestige:SIVR-438",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "详情抓取并刷新完成",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieDetailResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误或不支持的来源",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "抓取或持久化失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/movies/detail/jobs": {
+      "post": {
+        "summary": "创建异步补全影片详情任务",
+        "description": "创建后台单片详情补全任务并立即返回 job_id。同一 source/source_movie_id 已有 queued/running 任务时返回 existing=true 的已有任务。",
+        "operationId": "createSupplementMovieDetailJob",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "description": "详情来源，当前支持 avbase",
+            "schema": {
+              "type": "string",
+              "default": "avbase"
+            }
+          },
+          {
+            "name": "source_movie_id",
+            "in": "query",
+            "required": true,
+            "description": "来源影片 ID，例如 prestige:SIVR-438",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "任务已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementJobStartResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误或不支持的来源",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "任务创建失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/movies/detail/jobs/batch": {
+      "post": {
+        "summary": "批量创建异步补全影片详情任务",
+        "description": "按补全影片筛选条件批量创建 movie_detail 任务，用于补齐缺封面、缺时长、低完整度等影片。",
+        "operationId": "createSupplementMovieDetailBatchJobs",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "description": "详情来源，当前支持 avbase",
+            "schema": {
+              "type": "string",
+              "default": "avbase"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "最多创建的任务数，1-100，默认20",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "matched",
+            "in": "query",
+            "description": "是否已匹配 r18.dev 影片",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "actress_id",
+            "in": "query",
+            "description": "演员ID筛选",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "搜索番号、标题、r18 content_id 或 source_movie_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "missing_cover",
+            "in": "query",
+            "description": "筛选缺少封面的影片",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "missing_runtime",
+            "in": "query",
+            "description": "筛选缺少时长的影片",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "missing_maker",
+            "in": "query",
+            "description": "筛选缺少厂商的影片",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "missing_categories",
+            "in": "query",
+            "description": "筛选缺少分类的影片",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "max_completeness",
+            "in": "query",
+            "description": "筛选 completeness_score 小于等于该值的影片",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "批量任务已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementMovieDetailBatchJobResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误或不支持的来源",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "任务创建失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2385,6 +2721,10 @@
           },
           "resolved_refreshed": {
             "type": "integer"
+          },
+          "source_movie_id": {
+            "type": "string",
+            "description": "单片详情任务的来源影片 ID"
           }
         }
       },
@@ -2500,6 +2840,10 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "dvd_id": {
+            "type": "string",
+            "description": "展示用 DVD 番号，例如 SIVR-438"
           }
         }
       },
@@ -2577,6 +2921,84 @@
             "type": "integer"
           }
         }
+      },
+      "RuntimeConfigPatch": {
+        "type": "object",
+        "properties": {
+          "proxy_url": {
+            "type": "string",
+            "description": "外部数据源 HTTP/HTTPS 代理地址；空字符串表示关闭代理"
+          }
+        },
+        "required": [
+          "proxy_url"
+        ]
+      },
+      "RuntimeConfigResult": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "proxy_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "proxy_url"
+        ]
+      },
+      "MovieDetailResult": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "source_movie_id": {
+            "type": "string"
+          },
+          "supplement_movie_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resolved_refreshed": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "source_movie_id",
+          "supplement_movie_id",
+          "resolved_refreshed"
+        ]
+      },
+      "SupplementMovieDetailBatchJobResult": {
+        "type": "object",
+        "properties": {
+          "queued": {
+            "type": "integer"
+          },
+          "existing": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "job_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "required": [
+          "queued",
+          "existing",
+          "skipped",
+          "job_ids"
+        ]
       }
     },
     "securitySchemes": {

@@ -30,7 +30,7 @@ func main() {
 	// CORS middleware
 	r.Use(func(c *gin.Context) {
 		c.Header("Access-Control-Allow-Origin", "*")
-		c.Header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
 		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Supplement-Admin-Token")
 		if c.Request.Method == "OPTIONS" {
 			c.AbortWithStatus(http.StatusNoContent)
@@ -40,6 +40,7 @@ func main() {
 	})
 
 	r.GET("/health", healthCheck)
+	r.PATCH("/api/v1/config", updateRuntimeConfig)
 
 	// Video endpoints
 	r.GET("/api/v1/videos", listVideos)
@@ -61,6 +62,9 @@ func main() {
 	supplementRoutes.POST("/actresses/:id/filmography/jobs", createSupplementFilmographyJob)
 	supplementRoutes.GET("/actresses/:id/status", getSupplementActressStatus)
 	supplementRoutes.POST("/actresses/:id/resolved/refresh", refreshSupplementActressResolved)
+	supplementRoutes.POST("/movies/detail", supplementMovieDetail)
+	supplementRoutes.POST("/movies/detail/jobs", createSupplementMovieDetailJob)
+	supplementRoutes.POST("/movies/detail/jobs/batch", createSupplementMovieDetailBatchJobs)
 	supplementRoutes.GET("/jobs", listSupplementJobs)
 	supplementRoutes.POST("/jobs/recover_stale", recoverStaleSupplementJobs)
 	supplementRoutes.GET("/jobs/:id", getSupplementJob)

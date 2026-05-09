@@ -26,6 +26,31 @@ func TestNormalizeMovieNumber(t *testing.T) {
 	}
 }
 
+func TestDisplayDVDID(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{name: "canonical letters numbers", raw: "SIVR438", want: "SIVR-438"},
+		{name: "already hyphenated", raw: "sivr-438", want: "SIVR-438"},
+		{name: "prefix with leading zeros", raw: "SSIS00123", want: "SSIS-00123"},
+		{name: "avbase source movie id", raw: "prestige:SIVR-438", want: "SIVR-438"},
+		{name: "fc2 keeps site style", raw: "FC2PPV1234567", want: "FC2-PPV-1234567"},
+		{name: "unknown without digits", raw: "UNKNOWN", want: "UNKNOWN"},
+		{name: "empty", raw: "", want: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := displayDVDID(tt.raw)
+			if got != tt.want {
+				t.Fatalf("displayDVDID(%q) = %q, want %q", tt.raw, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAVBaseSourceMovieID(t *testing.T) {
 	sourceMovieID, rawNumber, normalized := avbaseMovieIdentity("prestige", "ABP-588")
 	if sourceMovieID != "prestige:ABP-588" {

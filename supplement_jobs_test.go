@@ -59,6 +59,103 @@ func TestSupplementAdminMiddlewareAcceptsBearerToken(t *testing.T) {
 	}
 }
 
+func TestSupplementMovieDetailRejectsUnsupportedSource(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.POST("/detail", supplementMovieDetail)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/detail?source=missing&source_movie_id=SIVR-438", nil)
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body = %s, want 400", w.Code, w.Body.String())
+	}
+}
+
+func TestSupplementMovieDetailRequiresSourceMovieID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.POST("/detail", supplementMovieDetail)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/detail?source=avbase", nil)
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body = %s, want 400", w.Code, w.Body.String())
+	}
+}
+
+func TestCreateSupplementMovieDetailJobRequiresSourceMovieID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.POST("/detail/jobs", createSupplementMovieDetailJob)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/detail/jobs?source=avbase", nil)
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body = %s, want 400", w.Code, w.Body.String())
+	}
+}
+
+func TestCreateSupplementMovieDetailJobRejectsUnsupportedSource(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.POST("/detail/jobs", createSupplementMovieDetailJob)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/detail/jobs?source=missing&source_movie_id=SIVR-438", nil)
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body = %s, want 400", w.Code, w.Body.String())
+	}
+}
+
+func TestCreateSupplementMovieDetailBatchJobsRejectsUnsupportedSource(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.POST("/detail/jobs/batch", createSupplementMovieDetailBatchJobs)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/detail/jobs/batch?source=missing", nil)
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body = %s, want 400", w.Code, w.Body.String())
+	}
+}
+
+func TestCreateSupplementMovieDetailBatchJobsRejectsExcessiveLimit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.POST("/detail/jobs/batch", createSupplementMovieDetailBatchJobs)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/detail/jobs/batch?source=avbase&limit=101", nil)
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body = %s, want 400", w.Code, w.Body.String())
+	}
+}
+
+func TestIsRetryableSupplementJobAllowsFailedMovieDetail(t *testing.T) {
+	sourceMovieID := "prestige:SIVR-438"
+	job := SupplementJob{
+		Source:        avbaseSourceName,
+		JobType:       "movie_detail",
+		SourceMovieID: &sourceMovieID,
+		Status:        "failed",
+	}
+	if !isRetryableSupplementJob(job) {
+		t.Fatal("expected failed avbase movie_detail job to be retryable")
+	}
+}
+
 func TestIsRetryableSupplementJobRequiresFailedStatus(t *testing.T) {
 	actressID := 123
 	cases := []struct {
@@ -95,6 +192,22 @@ func TestSupplementJobStartResultSerializesExistingFlag(t *testing.T) {
 	}
 	if decoded["existing"] != true {
 		t.Fatalf("expected existing flag in JSON, got %s", string(body))
+	}
+}
+
+func TestSupplementJobSerializesSourceMovieID(t *testing.T) {
+	sourceMovieID := "prestige:SIVR-438"
+	body, err := json.Marshal(SupplementJob{ID: 1, SourceMovieID: &sourceMovieID})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var decoded map[string]interface{}
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded["source_movie_id"] != sourceMovieID {
+		t.Fatalf("expected source_movie_id in JSON, got %s", string(body))
 	}
 }
 

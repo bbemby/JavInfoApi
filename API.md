@@ -794,6 +794,11 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 | source | string | 否 | 来源筛选 | `source=avbase` |
 | actress_id | int | 否 | 演员ID筛选 | `actress_id=12345` |
 | q | string | 否 | 搜索番号、标题、r18 content_id 或 source_movie_id | `q=ABP588` |
+| missing_cover | bool | 否 | 筛选缺少封面的影片 | `missing_cover=true` |
+| missing_runtime | bool | 否 | 筛选缺少时长的影片 | `missing_runtime=true` |
+| missing_maker | bool | 否 | 筛选缺少厂商的影片 | `missing_maker=true` |
+| missing_categories | bool | 否 | 筛选缺少分类的影片 | `missing_categories=true` |
+| max_completeness | int | 否 | 筛选 completeness_score 小于等于该值的影片 | `max_completeness=2` |
 
 **响应示例**:
 
@@ -823,7 +828,86 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 }
 ```
 
-##### 9.11 补全系统统计
+##### 9.11 补全影片详情抓取
+
+**接口**: `POST /api/v1/supplement/movies/detail`
+
+**描述**: 从指定补全源抓取单部影片详情，写入 `source_movie_details` 和字段补全层，并刷新该影片的 resolved 输出。当前支持 `source=avbase`。
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| source | string | 否 | 来源（默认 `avbase`） | `source=avbase` |
+| source_movie_id | string | 是 | 来源影片 ID | `source_movie_id=prestige:SIVR-438` |
+
+**响应示例**:
+
+```json
+{
+  "source": "avbase",
+  "source_movie_id": "prestige:SIVR-438",
+  "supplement_movie_id": 501,
+  "resolved_refreshed": 1
+}
+```
+
+##### 9.12 异步补全影片详情任务
+
+**接口**: `POST /api/v1/supplement/movies/detail/jobs`
+
+**描述**: 创建后台单片详情补全任务。同一 `source + source_movie_id` 已有 queued/running 任务时返回已有任务并带 `existing: true`。
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| source | string | 否 | 来源（默认 `avbase`） | `source=avbase` |
+| source_movie_id | string | 是 | 来源影片 ID | `source_movie_id=prestige:SIVR-438` |
+
+**响应示例**:
+
+```json
+{
+  "job_id": 123,
+  "status": "queued",
+  "existing": false
+}
+```
+
+##### 9.13 批量异步补全影片详情任务
+
+**接口**: `POST /api/v1/supplement/movies/detail/jobs/batch`
+
+**描述**: 按补全影片筛选条件批量创建 `movie_detail` 任务，用于补齐缺封面、缺时长、低完整度等影片。
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| source | string | 否 | 来源（默认 `avbase`） | `source=avbase` |
+| limit | int | 否 | 最多创建任务数，1-100（默认20） | `limit=20` |
+| matched | bool | 否 | 是否已匹配 r18.dev 影片 | `matched=false` |
+| actress_id | int | 否 | 演员ID筛选 | `actress_id=12345` |
+| q | string | 否 | 搜索番号、标题、r18 content_id 或 source_movie_id | `q=SIVR438` |
+| missing_cover | bool | 否 | 筛选缺少封面的影片 | `missing_cover=true` |
+| missing_runtime | bool | 否 | 筛选缺少时长的影片 | `missing_runtime=true` |
+| missing_maker | bool | 否 | 筛选缺少厂商的影片 | `missing_maker=true` |
+| missing_categories | bool | 否 | 筛选缺少分类的影片 | `missing_categories=true` |
+| max_completeness | int | 否 | 筛选 completeness_score 小于等于该值的影片 | `max_completeness=2` |
+
+**响应示例**:
+
+```json
+{
+  "queued": 18,
+  "existing": 2,
+  "skipped": 0,
+  "job_ids": [101, 102, 103]
+}
+```
+
+##### 9.14 补全系统统计
 
 **接口**: `GET /api/v1/supplement/stats`
 
