@@ -33,6 +33,7 @@ func TestDisplayDVDID(t *testing.T) {
 		want string
 	}{
 		{name: "canonical letters numbers", raw: "SIVR438", want: "SIVR-438"},
+		{name: "numeric studio prefix", raw: "300MAAN778", want: "300MAAN-778"},
 		{name: "already hyphenated", raw: "sivr-438", want: "SIVR-438"},
 		{name: "prefix with leading zeros", raw: "SSIS00123", want: "SSIS-00123"},
 		{name: "avbase source movie id", raw: "prestige:SIVR-438", want: "SIVR-438"},
@@ -46,6 +47,39 @@ func TestDisplayDVDID(t *testing.T) {
 			got := displayDVDID(tt.raw)
 			if got != tt.want {
 				t.Fatalf("displayDVDID(%q) = %q, want %q", tt.raw, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestR18ContentIDCandidates(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want []string
+	}{
+		{name: "keeps canonical untouched", raw: "SIVR-397", want: []string{"sivr397", "sivr0397", "sivr00397"}},
+		{name: "content id with padding", raw: "sivr00397", want: []string{"sivr00397", "sivr397", "sivr0397"}},
+		{name: "three digit number has no duplicate candidates", raw: "ABP-588", want: []string{"abp588", "abp0588", "abp00588"}},
+		{name: "already five digits", raw: "SSIS-00123", want: []string{"ssis00123", "ssis123", "ssis0123"}},
+		{name: "non letter prefix is conservative", raw: "3DSVR-1949", want: []string{"3dsvr1949"}},
+		{name: "fc2 is conservative", raw: "FC2-PPV-1234567", want: []string{"fc2ppv1234567"}},
+		{name: "empty", raw: "", want: nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := r18ContentIDCandidates(tt.raw)
+			if len(got) != len(tt.want) {
+				t.Fatalf("r18ContentIDCandidates(%q) = %#v, want %#v", tt.raw, got, tt.want)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Fatalf("r18ContentIDCandidates(%q) = %#v, want %#v", tt.raw, got, tt.want)
+				}
+			}
+			if normalized := normalizeMovieNumber(tt.raw); normalized == "" && len(got) != 0 {
+				t.Fatalf("empty normalized number produced candidates: %#v", got)
 			}
 		})
 	}

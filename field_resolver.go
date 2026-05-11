@@ -2,6 +2,7 @@ package main
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -91,9 +92,71 @@ func (r FieldResolver) priority(fieldName string, source string) int {
 	if r.priorities == nil {
 		return 0
 	}
-	fieldPriorities := r.priorities[fieldName]
+	fieldPriorities := r.priorities[resolverPriorityFieldName(fieldName)]
 	if fieldPriorities == nil {
 		return 0
 	}
 	return fieldPriorities[source]
+}
+
+func resolverPriorityFieldName(fieldName string) string {
+	switch fieldName {
+	case "cover_url", "cover_thumb_url":
+		return "cover"
+	case "runtime_mins":
+		return "runtime"
+	case "maker_name":
+		return "maker"
+	case "label_name":
+		return "label"
+	case "series_name":
+		return "series"
+	case "category_names":
+		return "categories"
+	case "actor_names":
+		return "actresses"
+	case "sample_image_urls", "sample_movie_url":
+		return "samples"
+	default:
+		return fieldName
+	}
+}
+
+func supplementFieldPriorityOrderSQL(fieldName string) string {
+	fieldName = resolverPriorityFieldName(fieldName)
+	registry := DefaultSourceRegistry()
+	parts := []string{"CASE source"}
+	for _, source := range allKnownSupplementSources() {
+		descriptor, ok := registry.Get(source)
+		if !ok {
+			continue
+		}
+		priority := descriptor.Priority[fieldName]
+		parts = append(parts, "WHEN '"+source+"' THEN "+strconv.Itoa(priority))
+	}
+	parts = append(parts, "ELSE 0 END")
+	return strings.Join(parts, " ")
+}
+
+func supplementDynamicFieldPrioritySQL() string {
+	fields := []string{
+		"title",
+		"release_date",
+		"runtime_mins",
+		"cover_url",
+		"cover_thumb_url",
+		"maker_name",
+		"label_name",
+		"series_name",
+		"category_names",
+		"actor_names",
+		"sample_image_urls",
+		"sample_movie_url",
+	}
+	parts := []string{"CASE field_name"}
+	for _, field := range fields {
+		parts = append(parts, "WHEN '"+field+"' THEN "+supplementFieldPriorityOrderSQL(field))
+	}
+	parts = append(parts, "ELSE 0 END")
+	return strings.Join(parts, " ")
 }

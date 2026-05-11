@@ -562,7 +562,10 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 
 **异步任务限制**:
 - 同一 `source + job_type + actress_id` 同时只允许一个 `queued/running` 任务；重复创建会返回已有任务，并带 `existing: true`。
-- API 进程内最多同时执行 2 个补全抓取任务；超过并发限制的任务会标记为 `failed`。
+- API 后台 worker 默认最多同时执行 2 个补全抓取任务；HTTP 接口只负责入队，worker 使用数据库 `FOR UPDATE SKIP LOCKED` 领取 queued 任务，避免并发满导致任务直接失败，也避免多进程重复领取。
+- queued 任务带有 `next_run_at`。临时网络、超时、HTTP 状态码、Cloudflare 类错误会自动按退避时间重新排队，最多实际尝试 3 次；来源暂停/冷却导致的延后不会计入尝试次数。
+- 详情抓取有进程内单源预算，默认同一具体来源同一时间只执行 1 个详情请求，避免大批量任务同时打到同一个站点。
+- 详情补全源会记录运行健康状态，并持久化到 `supplement_source_health`。连续失败达到阈值后进入短暂冷却；`source=all` 会跳过冷却中的单源，单源强制调用会返回错误。
 - `retry` 仅允许重试 `failed` 状态的 `avbase actress_filmography` 任务。
 
 ##### 9.1 同步补全演员作品列表
@@ -746,7 +749,7 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 
 **接口**: `POST /api/v1/supplement/jobs/{id}/cancel`
 
-**描述**: 将 `queued` / `running` 任务标记为 `failed`，用于 API 进程重启或任务卡住后的人工恢复。当前版本不会中断已经在 goroutine 中运行的外部请求，但会释放任务状态，避免同一演员无法再次创建任务。
+**描述**: 将 `queued` / `running` 任务标记为 `failed`。对 running 任务，这不会中断已经发出的外部请求，但成功/失败回写只会更新仍处于 running 的任务，因此已取消任务不会被后台结果重新覆盖。
 
 **响应示例**:
 
@@ -761,7 +764,7 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 
 **接口**: `POST /api/v1/supplement/jobs/recover_stale`
 
-**描述**: 将超过阈值仍处于 `queued` / `running` 的任务标记为 `failed`。用于服务重启后批量释放卡住的 active 任务。
+**描述**: 将超过阈值仍处于 `running` 的任务标记为 `failed`。`queued` 是合法排队状态，不会被该接口误恢复为失败。
 
 **参数**:
 
@@ -828,42 +831,365 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 }
 ```
 
-##### 9.11 补全影片详情抓取
+##### 9.11 补全影片来源诊断
 
-**接口**: `POST /api/v1/supplement/movies/detail`
+**接口**: `GET /api/v1/supplement/movies/{id}/sources`
 
-**描述**: 从指定补全源抓取单部影片详情，写入 `source_movie_details` 和字段补全层，并刷新该影片的 resolved 输出。当前支持 `source=avbase`。
-
-**参数**:
-
-| 参数 | 类型 | 必填 | 说明 | 示例 |
-|------|------|------|------|------|
-| source | string | 否 | 来源（默认 `avbase`） | `source=avbase` |
-| source_movie_id | string | 是 | 来源影片 ID | `source_movie_id=prestige:SIVR-438` |
+**描述**: 查看单个补全影片的源身份、已抓取详情、字段候选、当前被 resolver 选中的字段，以及 r18 匹配候选。用于 JavHub 管理页诊断字段 provenance。
 
 **响应示例**:
 
 ```json
 {
-  "source": "avbase",
-  "source_movie_id": "prestige:SIVR-438",
-  "supplement_movie_id": 501,
-  "resolved_refreshed": 1
+  "movie": {
+    "id": 501,
+    "canonical_number": "SIVR397",
+    "dvd_id": "SIVR-397",
+    "matched_content_id": "sivr00397",
+    "match_status": "matched_r18"
+  },
+  "identities": [
+    {
+      "source": "avbase",
+      "source_movie_id": "SIVR-397",
+      "source_url": "https://www.avbase.net/works/SIVR-397"
+    }
+  ],
+  "details": [
+    {
+      "source": "fanza",
+      "source_movie_id": "sivr00397",
+      "runtime_mins": 120,
+      "maker_name": "S1 NO.1 STYLE"
+    }
+  ],
+  "field_values": [
+    {
+      "field_name": "runtime_mins",
+      "field_value": "120",
+      "source": "fanza",
+      "confidence": 0.85
+    }
+  ],
+  "chosen_fields": [
+    {
+      "field_name": "runtime_mins",
+      "field_value": "120",
+      "source": "fanza",
+      "confidence": 0.85
+    }
+  ],
+  "match_candidates": [
+    {
+      "candidate_content_id": "sivr00397",
+      "score": 99,
+      "status": "auto_matched"
+    }
+  ],
+  "manual_actions": [
+    {
+      "action": "match",
+      "content_id": "sivr00397",
+      "previous_status": "candidate",
+      "reason": "人工确认匹配",
+      "created_at": "2026-05-11T08:20:00Z"
+    }
+  ]
 }
 ```
 
-##### 9.12 异步补全影片详情任务
+##### 9.12 人工确认补全影片匹配
 
-**接口**: `POST /api/v1/supplement/movies/detail/jobs`
+**接口**: `POST /api/v1/supplement/movies/{id}/match`
 
-**描述**: 创建后台单片详情补全任务。同一 `source + source_movie_id` 已有 queued/running 任务时返回已有任务并带 `existing: true`。
+**描述**: 将补全影片人工确认到指定 r18.dev `content_id`。该操作会覆盖自动匹配结果，标记候选为 `manual_matched`，并刷新相关演员的 resolved 输出。
+
+该操作会写入 `supplement_movie_manual_actions`，来源诊断接口会返回最近人工校正记录。
+
+**请求体**:
+
+```json
+{
+  "content_id": "umd1010",
+  "reason": "人工确认匹配"
+}
+```
+
+**响应示例**:
+
+```json
+{
+  "supplement_movie_id": 501,
+  "status": "matched_r18",
+  "matched_content_id": "umd1010",
+  "resolved_refreshed": 112
+}
+```
+
+##### 9.12a 人工忽略补全影片
+
+**接口**: `POST /api/v1/supplement/movies/{id}/ignore`
+
+**描述**: 将补全影片标记为 `manual_ignored`，拒绝当前匹配候选，并刷新相关演员的 resolved 输出。用于确认某条补全数据不应展示或暂不处理。
+
+**请求体**:
+
+```json
+{
+  "reason": "人工忽略"
+}
+```
+
+##### 9.12b 解除人工匹配
+
+**接口**: `POST /api/v1/supplement/movies/{id}/unmatch`
+
+**描述**: 清除补全影片上的 `matched_content_id`，让它回到 candidate/supplement_only 状态，并刷新相关演员的 resolved 输出。
+
+**请求体**:
+
+```json
+{
+  "reason": "人工解除匹配"
+}
+```
+
+##### 9.13 补全来源能力列表
+
+**接口**: `GET /api/v1/supplement/sources`
+
+**描述**: 返回每个补全源的声明能力、当前 runtime 实现状态和字段优先级。用于区分“可作为影片目录源”和“可作为字段补全源”。
+
+**响应示例**:
+
+```json
+[
+  {
+    "source": "avbase",
+    "display_name": "AVBase",
+    "supports_filmography": true,
+    "supports_search": false,
+    "supports_detail": true,
+    "runtime_filmography": true,
+    "runtime_search": false,
+    "runtime_detail": true,
+    "field_priority": {
+      "title": 55,
+      "release_date": 60
+    }
+  }
+]
+```
+
+##### 9.14 补全来源健康状态
+
+**接口**: `GET /api/v1/supplement/sources/health`
+
+**描述**: 返回每个补全源的运行健康状态。状态会持久化到 `supplement_source_health`，服务重启后仍可恢复最近的成功/失败计数、错误类型和冷却时间；不会暴露给普通影片列表。`runtime_status` 可为 `unknown`、`healthy`、`degraded`、`cooling_down`、`paused`。
+
+**响应示例**:
+
+```json
+[
+  {
+    "source": "fanza",
+    "display_name": "FANZA/DMM",
+    "runtime_status": "healthy",
+    "success_count": 12,
+    "failure_count": 1,
+    "consecutive_failures": 0,
+    "last_success_at": "2026-05-11T08:00:00Z"
+  },
+  {
+    "source": "javlibrary",
+    "display_name": "JavLibrary",
+    "runtime_status": "cooling_down",
+    "failure_count": 3,
+    "consecutive_failures": 3,
+    "last_error_type": "cloudflare",
+    "cooldown_until": "2026-05-11T08:10:00Z"
+  }
+]
+```
+
+##### 9.15 暂停或恢复补全来源
+
+**接口**:
+
+- `POST /api/v1/supplement/sources/{source}/pause`
+- `POST /api/v1/supplement/sources/{source}/resume`
+
+**描述**: 手动暂停或恢复某个补全源。暂停期间该来源会被来源健康控制阻断，批量详情补全不会继续访问这个站点。默认暂停 24 小时，`duration_minutes` 允许范围是 5 到 10080。
+
+**请求示例**:
+
+```json
+{
+  "reason": "站点临时维护",
+  "duration_minutes": 1440
+}
+```
+
+**响应示例**:
+
+```json
+{
+  "source": "javbus",
+  "status": "paused",
+  "health": {
+    "source": "javbus",
+    "display_name": "JavBus",
+    "runtime_status": "paused",
+    "last_error_type": "manual_pause",
+    "last_error": "站点临时维护",
+    "cooldown_until": "2026-05-12T08:00:00Z"
+  }
+}
+```
+
+##### 9.16 补全来源预算状态
+
+**接口**: `GET /api/v1/supplement/sources/budgets`
+
+**描述**: 返回每个补全源的当前本进程详情抓取预算占用，以及是否启用 PostgreSQL advisory lock 全局锁。用于诊断批量补详情时某个 source 是否正在被限流。
+
+**响应示例**:
+
+```json
+[
+  {
+    "source": "fanza",
+    "display_name": "FANZA/DMM",
+    "local_active": 1,
+    "local_limit": 1,
+    "global_lock_enabled": true
+  }
+]
+```
+
+##### 9.17 补全 Provider Smoke 诊断
+
+**接口**: `POST /api/v1/supplement/providers/smoke`
+
+**描述**: 运行补全来源的真实抓取诊断，只读取 provider 输出并计算字段质量，不写入 `source_movie_details` 或 resolved 层。请求体为空时运行默认样本；也可以指定单个 `source/source_movie_id`，或传入 `samples` 数组批量诊断。用于确认 provider 是否仍能解析真实网页，以及是否出现默认页、默认图、字段缺失等退化。
+
+**请求示例**:
+
+```json
+{
+  "timeout_seconds": 90,
+  "samples": [
+    {
+      "name": "fc2 real sample",
+      "source": "fc2",
+      "source_movie_id": "FC2-PPV-4897640"
+    },
+    {
+      "name": "fanza padded sample",
+      "source": "fanza",
+      "source_movie_id": "125umd1010"
+    }
+  ]
+}
+```
+
+**响应示例**:
+
+```json
+{
+  "generated_at": "2026-05-11T13:40:00Z",
+  "total": 2,
+  "ok": 2,
+  "failed": 0,
+  "reports": [
+    {
+      "name": "fc2 real sample",
+      "source": "fc2",
+      "source_movie_id": "FC2-PPV-4897640",
+      "ok": true,
+      "duration_ms": 1180,
+      "quality": {
+        "score": 7,
+        "max_score": 8,
+        "present": ["title", "number", "cover", "runtime", "maker", "categories", "samples"],
+        "missing": ["release_date"],
+        "warnings": []
+      },
+      "detail": {
+        "title": "sample title",
+        "display_number": "FC2-PPV-4897640",
+        "runtime_mins": 62,
+        "maker_name": "seller name",
+        "cover_url": "https://...",
+        "sample_image_count": 5
+      }
+    }
+  ]
+}
+```
+
+`quality.warnings` 目前会标记 `default_title`、`default_image` 等疑似默认页/默认资源问题。诊断接口不会返回 provider `raw_data`。
+
+##### 9.18 补全影片详情抓取
+
+**接口**: `POST /api/v1/supplement/movies/detail`
+
+**描述**: 从指定补全源抓取单部影片详情，写入 `source_movie_details` 和字段补全层，并刷新该影片的 resolved 输出。当前支持 `source=avbase`、`source=fanza`、`source=mgstage`、`source=javbus`、`source=jav321`、`source=javlibrary`、`source=fc2`、`source=all`。`source=all` 会并行尝试 AVBase、FANZA、MGStage、JavBus、Jav321、JavLibrary 与 FC2；FANZA/MGStage/JavBus/Jav321/JavLibrary/FC2 会先搜索候选再抓取详情。
 
 **参数**:
 
 | 参数 | 类型 | 必填 | 说明 | 示例 |
 |------|------|------|------|------|
-| source | string | 否 | 来源（默认 `avbase`） | `source=avbase` |
+| source | string | 否 | 来源（默认 `avbase`；支持 `avbase`、`fanza`、`mgstage`、`javbus`、`jav321`、`javlibrary`、`fc2`、`all`） | `source=all` |
 | source_movie_id | string | 是 | 来源影片 ID | `source_movie_id=prestige:SIVR-438` |
+| actress_id | int | 否 | 本地演员 ID，用于详情补全后刷新该演员的 resolved 输出 | `actress_id=1098399` |
+
+**响应示例**:
+
+```json
+{
+  "source": "all",
+  "source_movie_id": "UMD-1010",
+  "supplement_movie_id": 501,
+  "resolved_refreshed": 1,
+  "total_found": 1,
+  "details": [
+    {
+      "source": "fanza",
+      "source_movie_id": "125umd1010",
+      "supplement_movie_id": 501,
+      "resolved_refreshed": 1
+    }
+  ],
+  "errors": {
+    "avbase": "avbase request failed: 404 Not Found"
+  },
+  "provider_status": {
+    "avbase": "failed",
+    "fanza": "succeeded",
+    "mgstage": "failed",
+    "javbus": "failed",
+    "jav321": "failed",
+    "javlibrary": "failed"
+  }
+}
+```
+
+`provider_status` 仅在 `source=all` 时返回，用于说明每个规划源的运行状态：`succeeded`、`failed` 或 `unavailable`。
+
+##### 9.19 异步补全影片详情任务
+
+**接口**: `POST /api/v1/supplement/movies/detail/jobs`
+
+**描述**: 创建后台单片详情补全任务。同一 `source + source_movie_id` 已有 queued/running 任务时返回已有任务并带 `existing: true`。`source=all` 会创建一个多源详情任务，后台同时尝试 AVBase、FANZA、MGStage、JavBus、Jav321、JavLibrary 与 FC2。
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| source | string | 否 | 来源（默认 `avbase`；支持 `avbase`、`fanza`、`mgstage`、`javbus`、`jav321`、`javlibrary`、`fc2`、`all`） | `source=all` |
+| source_movie_id | string | 是 | 来源影片 ID | `source_movie_id=prestige:SIVR-438` |
+| actress_id | int | 否 | 本地演员 ID，用于详情补全后刷新该演员的 resolved 输出 | `actress_id=1098399` |
 
 **响应示例**:
 
@@ -875,7 +1201,7 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 }
 ```
 
-##### 9.13 批量异步补全影片详情任务
+##### 9.20 批量异步补全影片详情任务
 
 **接口**: `POST /api/v1/supplement/movies/detail/jobs/batch`
 
@@ -885,7 +1211,7 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 
 | 参数 | 类型 | 必填 | 说明 | 示例 |
 |------|------|------|------|------|
-| source | string | 否 | 来源（默认 `avbase`） | `source=avbase` |
+| source | string | 否 | 来源（默认 `avbase`；支持 `avbase`、`fanza`、`mgstage`、`javbus`、`jav321`、`javlibrary`、`fc2`、`all`） | `source=all` |
 | limit | int | 否 | 最多创建任务数，1-100（默认20） | `limit=20` |
 | matched | bool | 否 | 是否已匹配 r18.dev 影片 | `matched=false` |
 | actress_id | int | 否 | 演员ID筛选 | `actress_id=12345` |
@@ -907,7 +1233,7 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 }
 ```
 
-##### 9.14 补全系统统计
+##### 9.21 补全系统统计
 
 **接口**: `GET /api/v1/supplement/stats`
 

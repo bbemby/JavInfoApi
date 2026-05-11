@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -85,5 +86,57 @@ func TestFieldResolverFromRegistry(t *testing.T) {
 
 	if got.Value != "strong title" {
 		t.Fatalf("resolved = %+v, want registry priority to win", got)
+	}
+}
+
+func TestFieldResolverMapsStoredFieldNamesToPriorityKeys(t *testing.T) {
+	resolver := NewFieldResolverFromRegistry(DefaultSourceRegistry())
+
+	got := resolver.Resolve("cover_url", "", []FieldCandidate{
+		{Value: "javbus cover", Source: javbusSourceName, Confidence: 0.85},
+		{Value: "fanza cover", Source: fanzaSourceName, Confidence: 0.85},
+	})
+
+	if got.Value != "fanza cover" {
+		t.Fatalf("resolved = %+v, want fanza cover", got)
+	}
+}
+
+func TestSupplementFieldPriorityOrderSQLUsesStoredFieldAliases(t *testing.T) {
+	got := supplementFieldPriorityOrderSQL("runtime_mins")
+	if !strings.Contains(got, "WHEN 'fanza' THEN 95") || !strings.Contains(got, "WHEN 'mgstage' THEN 90") {
+		t.Fatalf("priority SQL = %q, want runtime source priorities", got)
+	}
+	if !strings.Contains(got, "WHEN 'fc2' THEN 75") {
+		t.Fatalf("priority SQL = %q, want fc2 runtime priority", got)
+	}
+}
+
+func TestSupplementDynamicFieldPrioritySQLUsesFieldSpecificAliases(t *testing.T) {
+	got := supplementDynamicFieldPrioritySQL()
+	if !strings.Contains(got, "WHEN 'runtime_mins' THEN CASE source") {
+		t.Fatalf("dynamic priority SQL = %q, want runtime field branch", got)
+	}
+	if !strings.Contains(got, "WHEN 'cover_thumb_url' THEN CASE source") {
+		t.Fatalf("dynamic priority SQL = %q, want cover thumb field branch", got)
+	}
+	if !strings.Contains(got, "WHEN 'sample_image_urls' THEN CASE source") {
+		t.Fatalf("dynamic priority SQL = %q, want sample image field branch", got)
+	}
+}
+
+func TestSupplementOnlyResolvedActressSQLUsesResolvedFieldValues(t *testing.T) {
+	got := supplementOnlyResolvedActressSQL()
+	for _, want := range []string{
+		"COALESCE(title_field.field_value, sm.title)",
+		"runtime_field.field_value::integer",
+		"COALESCE(release_field.field_value::date, sm.release_date)",
+		"COALESCE(cover_thumb_field.field_value, cover_field.field_value, sm.cover_url)",
+		"field_name = 'cover_thumb_url'",
+		"field_name = 'sample_movie_url'",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("resolved actress SQL missing %q:\n%s", want, got)
+		}
 	}
 }

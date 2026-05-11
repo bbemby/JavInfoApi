@@ -178,6 +178,73 @@ func TestAVBaseFetchMovieDetail(t *testing.T) {
 	}
 }
 
+func TestAVBaseFetchMovieDetailFallsBackToProductsAndCasts(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/":
+			_, _ = w.Write([]byte(`<script id="__NEXT_DATA__" type="application/json">{"buildId":"build123"}</script>`))
+		case strings.HasPrefix(r.URL.Path, "/_next/data/build123/works/"):
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"pageProps": {
+					"work": {
+						"id": 925494,
+						"prefix": "leo",
+						"work_id": "UMD-1010",
+						"title": "detail title",
+						"min_date": "Wed Jul 08 2026 09:00:00 GMT+0900 (Japan Standard Time)",
+						"genres": [{"name": "姉・妹"}],
+						"casts": [
+							{"actor": {"name": "凰華りん"}},
+							{"actor": {"name": "糸井瑠花"}}
+						],
+						"products": [{
+							"date": "Wed Jul 08 2026 09:00:00 GMT+0900 (Japan Standard Time)",
+							"maker": {"name": "LEO"},
+							"label": {"name": "LEO"},
+							"series": {"name": "UMD Series"},
+							"iteminfo": {"volume": "120"},
+							"image_url": "https://img.example/full.jpg",
+							"thumbnail_url": "https://img.example/thumb.jpg",
+							"sample_image_urls": [
+								{"url": "https://img.example/1.jpg"},
+								{"image_url": "https://img.example/2.jpg"}
+							]
+						}]
+					}
+				}
+			}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client := NewAVBaseClientWithBaseURL(server.URL + "/")
+	detail, err := client.FetchMovieDetail(context.Background(), "leo:UMD-1010")
+	if err != nil {
+		t.Fatalf("FetchMovieDetail returned error: %v", err)
+	}
+	if detail.ReleaseDate == nil || detail.ReleaseDate.Format("2006-01-02") != "2026-07-08" {
+		t.Fatalf("release date = %+v, want 2026-07-08", detail.ReleaseDate)
+	}
+	if detail.RuntimeMins == nil || *detail.RuntimeMins != 120 {
+		t.Fatalf("runtime = %+v, want 120", detail.RuntimeMins)
+	}
+	if detail.MakerName != "LEO" || detail.LabelName != "LEO" || detail.SeriesName != "UMD Series" {
+		t.Fatalf("unexpected product metadata: %+v", detail)
+	}
+	if detail.CoverURL != "https://img.example/full.jpg" || detail.CoverThumbURL != "https://img.example/thumb.jpg" {
+		t.Fatalf("unexpected product covers: %+v", detail)
+	}
+	if len(detail.ActorNames) != 2 || detail.ActorNames[1] != "糸井瑠花" {
+		t.Fatalf("actors = %+v", detail.ActorNames)
+	}
+	if len(detail.SampleImageURLs) != 2 || detail.SampleImageURLs[1] != "https://img.example/2.jpg" {
+		t.Fatalf("sample images = %+v", detail.SampleImageURLs)
+	}
+}
+
 func TestAVBaseGetRejectsOversizedResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(strings.Repeat("x", avbaseMaxResponseBytes+1)))

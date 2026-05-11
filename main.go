@@ -24,6 +24,18 @@ func main() {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
 	defer pool.Close()
+	supplementRepo := newSupplementRepository(pool)
+	if err := supplementRepo.EnsureSupplementRuntimeSchema(context.Background()); err != nil {
+		log.Printf("Failed to ensure supplement runtime schema: %v", err)
+	}
+	supplementSourceBudget.SetPool(pool)
+	supplementSourceHealth.SetStore(supplementRepo)
+	if err := supplementSourceHealth.Load(context.Background(), DefaultSourceRegistry()); err != nil {
+		log.Printf("Failed to load supplement source health: %v", err)
+	}
+	workerCtx, stopSupplementWorkers := context.WithCancel(context.Background())
+	defer stopSupplementWorkers()
+	startSupplementJobWorkers(workerCtx, supplementRepo, supplementJobWorkerCount)
 
 	r := gin.Default()
 
@@ -70,7 +82,17 @@ func main() {
 	supplementRoutes.GET("/jobs/:id", getSupplementJob)
 	supplementRoutes.POST("/jobs/:id/retry", retrySupplementJob)
 	supplementRoutes.POST("/jobs/:id/cancel", cancelSupplementJob)
+	supplementRoutes.POST("/movies/:id/match", manualMatchSupplementMovie)
+	supplementRoutes.POST("/movies/:id/ignore", ignoreSupplementMovie)
+	supplementRoutes.POST("/movies/:id/unmatch", unmatchSupplementMovie)
+	supplementRoutes.GET("/movies/:id/sources", getSupplementMovieSources)
 	supplementRoutes.GET("/movies", listSupplementMovies)
+	supplementRoutes.GET("/sources/health", listSupplementSourceHealth)
+	supplementRoutes.GET("/sources/budgets", listSupplementSourceBudgets)
+	supplementRoutes.POST("/providers/smoke", runSupplementProviderSmoke)
+	supplementRoutes.POST("/sources/:source/pause", pauseSupplementSource)
+	supplementRoutes.POST("/sources/:source/resume", resumeSupplementSource)
+	supplementRoutes.GET("/sources", listSupplementSources)
 	supplementRoutes.GET("/stats", getSupplementStats)
 
 	// Auxiliary data endpoints
@@ -105,6 +127,7 @@ func main() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 	log.Println("Shutting down server...")
+	stopSupplementWorkers()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

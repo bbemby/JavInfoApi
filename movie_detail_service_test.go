@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 )
@@ -25,6 +26,7 @@ func (p *fakeDetailProvider) FetchMovieDetail(ctx context.Context, sourceMovieID
 }
 
 type fakeMovieDetailStore struct {
+	mu           sync.Mutex
 	detail       MovieDetail
 	supplementID int64
 	fieldID      int64
@@ -32,21 +34,29 @@ type fakeMovieDetailStore struct {
 }
 
 func (s *fakeMovieDetailStore) UpsertSourceMovieDetail(ctx context.Context, detail MovieDetail) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.detail = detail
 	return nil
 }
 
 func (s *fakeMovieDetailStore) FindSupplementMovieForDetail(ctx context.Context, detail MovieDetail) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.supplementID = 42
 	return s.supplementID, nil
 }
 
 func (s *fakeMovieDetailStore) UpsertSupplementMovieFieldValues(ctx context.Context, supplementMovieID int64, detail MovieDetail) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.fieldID = supplementMovieID
 	return nil
 }
 
 func (s *fakeMovieDetailStore) RefreshResolvedMovie(ctx context.Context, supplementMovieID int64) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.refreshedID = supplementMovieID
 	return 1, nil
 }

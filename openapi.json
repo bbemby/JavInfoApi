@@ -1659,7 +1659,7 @@
     "/api/v1/supplement/jobs/{id}/cancel": {
       "post": {
         "summary": "取消 active 补全任务",
-        "description": "将 queued/running 补全任务标记为 failed，用于恢复卡住的 active 任务。",
+        "description": "将 queued/running 补全任务标记为 failed。对 running 任务不会中断已经发出的外部请求，但后台结果只会回写仍处于 running 的任务。",
         "operationId": "cancelSupplementJob",
         "security": [
           {
@@ -1705,7 +1705,7 @@
     "/api/v1/supplement/jobs/recover_stale": {
       "post": {
         "summary": "恢复过期 active 补全任务",
-        "description": "将超过阈值仍为 queued/running 的补全任务标记为 failed。",
+        "description": "将超过阈值仍处于 running 的补全任务标记为 failed。queued 是合法排队状态，不会被该接口误恢复为失败。",
         "operationId": "recoverStaleSupplementJobs",
         "security": [
           {
@@ -1780,7 +1780,7 @@
     "/api/v1/supplement/movies/detail": {
       "post": {
         "summary": "抓取补全影片详情",
-        "description": "从指定补全源抓取单部影片详情，写入 source_movie_details 和字段补全层，并刷新该影片的 resolved 输出。当前支持 avbase。",
+        "description": "从指定补全源抓取单部影片详情，写入 source_movie_details 和字段补全层，并刷新该影片的 resolved 输出。当前支持 avbase、fanza、mgstage、javbus、jav321、javlibrary、fc2、all。source=all 会并行尝试 AVBase、FANZA、MGStage、JavBus、Jav321、JavLibrary 与 FC2，FANZA/MGStage/JavBus/Jav321/JavLibrary/FC2 会先搜索候选再抓取详情。",
         "operationId": "supplementMovieDetail",
         "security": [
           {
@@ -1791,7 +1791,7 @@
           {
             "name": "source",
             "in": "query",
-            "description": "详情来源，当前支持 avbase",
+            "description": "详情来源，当前支持 avbase、fanza、mgstage、javbus、jav321、javlibrary、fc2、all",
             "schema": {
               "type": "string",
               "default": "avbase"
@@ -1804,6 +1804,14 @@
             "description": "来源影片 ID，例如 prestige:SIVR-438",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "actress_id",
+            "in": "query",
+            "description": "本地演员 ID，用于详情补全后刷新该演员的 resolved 输出",
+            "schema": {
+              "type": "integer"
             }
           }
         ],
@@ -1844,7 +1852,7 @@
     "/api/v1/supplement/movies/detail/jobs": {
       "post": {
         "summary": "创建异步补全影片详情任务",
-        "description": "创建后台单片详情补全任务并立即返回 job_id。同一 source/source_movie_id 已有 queued/running 任务时返回 existing=true 的已有任务。",
+        "description": "创建后台单片详情补全任务并立即返回 job_id。同一 source/source_movie_id 已有 queued/running 任务时返回 existing=true 的已有任务。source=all 会在后台并行尝试 AVBase、FANZA、MGStage、JavBus、Jav321、JavLibrary 与 FC2。",
         "operationId": "createSupplementMovieDetailJob",
         "security": [
           {
@@ -1855,7 +1863,7 @@
           {
             "name": "source",
             "in": "query",
-            "description": "详情来源，当前支持 avbase",
+            "description": "详情来源，当前支持 avbase、fanza、mgstage、javbus、jav321、javlibrary、fc2、all",
             "schema": {
               "type": "string",
               "default": "avbase"
@@ -1908,7 +1916,7 @@
     "/api/v1/supplement/movies/detail/jobs/batch": {
       "post": {
         "summary": "批量创建异步补全影片详情任务",
-        "description": "按补全影片筛选条件批量创建 movie_detail 任务，用于补齐缺封面、缺时长、低完整度等影片。",
+        "description": "按补全影片筛选条件批量创建 movie_detail 任务，用于补齐缺封面、缺时长、低完整度等影片。source=all 会为每个影片创建一个多源详情任务。",
         "operationId": "createSupplementMovieDetailBatchJobs",
         "security": [
           {
@@ -1919,7 +1927,7 @@
           {
             "name": "source",
             "in": "query",
-            "description": "详情来源，当前支持 avbase",
+            "description": "详情来源，当前支持 avbase、fanza、mgstage、javbus、jav321、javlibrary、fc2、all",
             "schema": {
               "type": "string",
               "default": "avbase"
@@ -2023,6 +2031,473 @@
           },
           "500": {
             "description": "任务创建失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/movies/{id}/sources": {
+      "get": {
+        "summary": "补全影片来源诊断",
+        "description": "查看单个补全影片的源身份、详情来源、字段候选、当前选中字段和 r18 匹配候选。",
+        "operationId": "getSupplementMovieSources",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "补全影片 ID",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementMovieSources"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "补全影片不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/sources": {
+      "get": {
+        "summary": "补全来源能力列表",
+        "description": "返回每个补全源的声明能力、runtime 实现状态和字段优先级。",
+        "operationId": "listSupplementSources",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupplementSourceCapability"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/movies/{id}/match": {
+      "post": {
+        "summary": "人工确认补全影片匹配",
+        "description": "将补全影片人工确认到指定 r18.dev content_id，并刷新相关演员的 resolved 输出。",
+        "operationId": "manualMatchSupplementMovie",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "补全影片 ID",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplementMovieManualActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementMovieManualActionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "缺少 content_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "补全影片或 content_id 不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/movies/{id}/ignore": {
+      "post": {
+        "summary": "人工忽略补全影片",
+        "description": "将补全影片标记为 manual_ignored，拒绝当前匹配候选，并刷新相关演员的 resolved 输出。",
+        "operationId": "ignoreSupplementMovie",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "补全影片 ID",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplementMovieManualActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementMovieManualActionResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "补全影片不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/movies/{id}/unmatch": {
+      "post": {
+        "summary": "解除补全影片人工匹配",
+        "description": "清除 matched_content_id，使补全影片回到 candidate 或 supplement_only 状态，并刷新相关演员的 resolved 输出。",
+        "operationId": "unmatchSupplementMovie",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "补全影片 ID",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplementMovieManualActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementMovieManualActionResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "补全影片不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/sources/health": {
+      "get": {
+        "summary": "补全来源健康状态",
+        "description": "返回每个补全源的持久化运行健康状态、连续失败次数、最近错误类型和冷却时间。服务重启后会恢复最近状态。",
+        "operationId": "listSupplementSourceHealth",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupplementSourceHealth"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/sources/{source}/pause": {
+      "post": {
+        "summary": "暂停补全来源",
+        "description": "手动暂停某个详情来源，暂停期间该来源会被健康控制阻断。默认暂停 24 小时，最长 7 天。",
+        "operationId": "pauseSupplementSource",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplementSourcePauseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已暂停",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementSourceActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/sources/{source}/resume": {
+      "post": {
+        "summary": "恢复补全来源",
+        "description": "清除某个来源的手动暂停或冷却状态，让后续任务继续使用该来源。",
+        "operationId": "resumeSupplementSource",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已恢复",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementSourceActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/sources/budgets": {
+      "get": {
+        "summary": "补全来源预算状态",
+        "description": "返回每个补全源的当前本进程详情抓取预算占用，以及是否启用 PostgreSQL advisory lock 全局锁。",
+        "operationId": "listSupplementSourceBudgets",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "补全来源预算状态列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupplementSourceBudgetStatus"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supplement/providers/smoke": {
+      "post": {
+        "summary": "补全 provider smoke 诊断",
+        "description": "运行补全来源的真实抓取诊断，只读取 provider 输出并计算字段质量，不写入数据库。请求体为空时运行默认样本；也可指定单个 source/source_movie_id 或 samples 数组。",
+        "operationId": "runSupplementProviderSmoke",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderSmokeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "provider smoke 诊断报告",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSmokeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数错误",
             "content": {
               "application/json": {
                 "schema": {
@@ -2722,6 +3197,15 @@
           "resolved_refreshed": {
             "type": "integer"
           },
+          "attempt_count": {
+            "type": "integer",
+            "description": "当前任务已实际尝试次数。因来源暂停/冷却被延后的任务不会增加尝试次数。"
+          },
+          "next_run_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "queued 任务下一次可被 worker 领取的时间。"
+          },
           "source_movie_id": {
             "type": "string",
             "description": "单片详情任务的来源影片 ID"
@@ -2964,6 +3448,55 @@
           },
           "resolved_refreshed": {
             "type": "integer"
+          },
+          "total_found": {
+            "type": "integer",
+            "description": "source=all 时成功抓取的详情来源数量"
+          },
+          "details": {
+            "type": "array",
+            "description": "source=all 时每个成功详情来源的结果",
+            "items": {
+              "$ref": "#/components/schemas/MovieDetailProviderResult"
+            }
+          },
+          "errors": {
+            "type": "object",
+            "description": "source=all 时按来源记录的失败原因",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "provider_status": {
+            "type": "object",
+            "description": "source=all 时按来源记录运行状态，值为 succeeded、failed、cooling_down 或 unavailable",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "source",
+          "source_movie_id",
+          "supplement_movie_id",
+          "resolved_refreshed"
+        ]
+      },
+      "MovieDetailProviderResult": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "source_movie_id": {
+            "type": "string"
+          },
+          "supplement_movie_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resolved_refreshed": {
+            "type": "integer"
           }
         },
         "required": [
@@ -2999,6 +3532,597 @@
           "skipped",
           "job_ids"
         ]
+      },
+      "SupplementSourceCapability": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "supports_filmography": {
+            "type": "boolean"
+          },
+          "supports_search": {
+            "type": "boolean"
+          },
+          "supports_detail": {
+            "type": "boolean"
+          },
+          "supports_actor_resolve": {
+            "type": "boolean"
+          },
+          "runtime_filmography": {
+            "type": "boolean"
+          },
+          "runtime_search": {
+            "type": "boolean"
+          },
+          "runtime_detail": {
+            "type": "boolean"
+          },
+          "field_priority": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "SupplementMovieSources": {
+        "type": "object",
+        "properties": {
+          "movie": {
+            "$ref": "#/components/schemas/SupplementMovieSummary"
+          },
+          "identities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplementMovieIdentity"
+            }
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplementMovieSourceDetail"
+            }
+          },
+          "field_values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplementMovieFieldValue"
+            }
+          },
+          "chosen_fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplementMovieFieldValue"
+            }
+          },
+          "match_candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplementMovieMatchCandidate"
+            }
+          },
+          "manual_actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplementMovieManualAction"
+            },
+            "description": "最近人工 match/ignore/unmatch 校正记录"
+          }
+        }
+      },
+      "SupplementMovieIdentity": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "source_movie_id": {
+            "type": "string"
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "raw_number": {
+            "type": "string"
+          },
+          "normalized_number": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupplementMovieSourceDetail": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "source_movie_id": {
+            "type": "string"
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "raw_number": {
+            "type": "string"
+          },
+          "normalized_number": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "release_date": {
+            "type": "string"
+          },
+          "runtime_mins": {
+            "type": "integer"
+          },
+          "cover_url": {
+            "type": "string"
+          },
+          "maker_name": {
+            "type": "string"
+          },
+          "label_name": {
+            "type": "string"
+          },
+          "series_name": {
+            "type": "string"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "actor_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sample_image_urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupplementMovieFieldValue": {
+        "type": "object",
+        "properties": {
+          "field_name": {
+            "type": "string"
+          },
+          "field_value": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupplementMovieMatchCandidate": {
+        "type": "object",
+        "properties": {
+          "candidate_content_id": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reasons_json": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupplementMovieManualActionRequest": {
+        "type": "object",
+        "properties": {
+          "content_id": {
+            "type": "string",
+            "description": "人工确认的 r18.dev content_id，仅 match 必填"
+          },
+          "reason": {
+            "type": "string",
+            "description": "人工操作原因"
+          }
+        }
+      },
+      "SupplementMovieManualActionResult": {
+        "type": "object",
+        "properties": {
+          "supplement_movie_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "matched_content_id": {
+            "type": "string"
+          },
+          "resolved_refreshed": {
+            "type": "integer"
+          }
+        }
+      },
+      "SupplementSourceHealth": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "runtime_status": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "healthy",
+              "degraded",
+              "cooling_down",
+              "paused"
+            ]
+          },
+          "success_count": {
+            "type": "integer"
+          },
+          "failure_count": {
+            "type": "integer"
+          },
+          "consecutive_failures": {
+            "type": "integer"
+          },
+          "last_success_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_failure_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_error_type": {
+            "type": "string"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "cooldown_until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupplementSourcePauseRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "暂停原因"
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "description": "暂停分钟数，默认 1440，范围 5-10080"
+          }
+        }
+      },
+      "SupplementSourceActionResult": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "health": {
+            "$ref": "#/components/schemas/SupplementSourceHealth"
+          }
+        }
+      },
+      "SupplementMovieManualAction": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "match",
+              "ignore",
+              "unmatch"
+            ]
+          },
+          "content_id": {
+            "type": "string"
+          },
+          "previous_status": {
+            "type": "string"
+          },
+          "previous_content_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupplementSourceBudgetStatus": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "local_active": {
+            "type": "integer"
+          },
+          "local_limit": {
+            "type": "integer"
+          },
+          "global_lock_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "display_name",
+          "local_active",
+          "local_limit",
+          "global_lock_enabled"
+        ]
+      },
+      "ProviderSmokeSample": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_movie_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "source_movie_id"
+        ]
+      },
+      "ProviderSmokeRequest": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "可选，过滤默认样本来源或指定单个样本来源"
+          },
+          "source_movie_id": {
+            "type": "string",
+            "description": "指定单个样本的来源影片 ID"
+          },
+          "name": {
+            "type": "string",
+            "description": "指定单个样本的显示名称"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 180,
+            "description": "整次 smoke 的超时时间，默认 90 秒"
+          },
+          "samples": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/ProviderSmokeSample"
+            }
+          }
+        }
+      },
+      "ProviderSmokeResponse": {
+        "type": "object",
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "ok": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderSmokeReport"
+            }
+          }
+        },
+        "required": [
+          "generated_at",
+          "total",
+          "ok",
+          "failed",
+          "reports"
+        ]
+      },
+      "ProviderSmokeReport": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_movie_id": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "error_type": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/DetailQuality"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/ProviderSmokeDetailSummary"
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "source_movie_id",
+          "ok",
+          "duration_ms",
+          "quality"
+        ]
+      },
+      "DetailQuality": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "integer"
+          },
+          "max_score": {
+            "type": "integer"
+          },
+          "present": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "score",
+          "max_score",
+          "present",
+          "missing",
+          "warnings"
+        ]
+      },
+      "ProviderSmokeDetailSummary": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "display_number": {
+            "type": "string"
+          },
+          "normalized_number": {
+            "type": "string"
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "release_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "runtime_mins": {
+            "type": "integer"
+          },
+          "maker_name": {
+            "type": "string"
+          },
+          "label_name": {
+            "type": "string"
+          },
+          "series_name": {
+            "type": "string"
+          },
+          "category_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "actor_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cover_url": {
+            "type": "string"
+          },
+          "cover_thumb_url": {
+            "type": "string"
+          },
+          "sample_image_count": {
+            "type": "integer"
+          },
+          "sample_movie_url": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {

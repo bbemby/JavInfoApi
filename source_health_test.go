@@ -1,0 +1,125 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestSourceHealthManagerRecordsCooldownAfterConsecutiveFailures(t *testing.T) {
+	manager := NewSourceHealthManager()
+	now := time.Date(2026, 5, 11, 8, 0, 0, 0, time.UTC)
+	manager.now = func() time.Time { return now }
+
+	manager.RecordFailure(fanzaSourceName, errors.New("cloudflare challenge returned"))
+	manager.RecordFailure(fanzaSourceName, errors.New("cloudflare challenge returned"))
+	if manager.IsCoolingDown(fanzaSourceName) {
+		t.Fatal("source should not cool down before threshold")
+	}
+	manager.RecordFailure(fanzaSourceName, errors.New("cloudflare challenge returned"))
+	if !manager.IsCoolingDown(fanzaSourceName) {
+		t.Fatal("source should cool down after threshold")
+	}
+
+	statuses := manager.Statuses(DefaultSourceRegistry())
+	var fanza SupplementSourceHealth
+	for _, status := range statuses {
+		if status.Source == fanzaSourceName {
+			fanza = status
+			break
+		}
+	}
+	if fanza.RuntimeStatus != "cooling_down" || fanza.LastErrorType != "cloudflare" || fanza.ConsecutiveFailures != 3 {
+		t.Fatalf("fanza health = %+v", fanza)
+	}
+
+	manager.RecordSuccess(fanzaSourceName)
+	if manager.IsCoolingDown(fanzaSourceName) {
+		t.Fatal("success should clear cooldown")
+	}
+}
+
+func TestClassifySupplementSourceError(t *testing.T) {
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{err: context.DeadlineExceeded, want: "timeout"},
+		{err: errors.New("Cloudflare challenge"), want: "cloudflare"},
+		{err: errors.New(`Get "https://adult.contents.fc2.com/article/1234567/": Service Unavailable`), want: "http_status"},
+		{err: errors.New("no high-confidence javbus candidate"), want: "no_candidate"},
+		{err: errors.New("unexpected selector parse failure"), want: "parser_mismatch"},
+	}
+	for _, tc := range cases {
+		if got := classifySupplementSourceError(tc.err); got != tc.want {
+			t.Fatalf("classifySupplementSourceError(%v) = %q, want %q", tc.err, got, tc.want)
+		}
+	}
+}
+
+func TestSupplementJobRetryClassification(t *testing.T) {
+	retryable := []error{
+		context.DeadlineExceeded,
+		errors.New("http status 503"),
+		errors.New("network connection reset"),
+		errors.New("cloudflare challenge"),
+	}
+	for _, err := range retryable {
+		if !isRetryableSupplementJobError(err) {
+			t.Fatalf("expected retryable error: %v", err)
+		}
+	}
+	permanent := []error{
+		errors.New("no high-confidence candidate"),
+		errors.New("selector parse failure"),
+		errors.New("age verification required"),
+	}
+	for _, err := range permanent {
+		if isRetryableSupplementJobError(err) {
+			t.Fatalf("expected permanent error: %v", err)
+		}
+	}
+}
+
+func TestSourceHealthManagerManualPauseAndResume(t *testing.T) {
+	manager := NewSourceHealthManager()
+	now := time.Date(2026, 5, 11, 8, 0, 0, 0, time.UTC)
+	manager.now = func() time.Time { return now }
+
+	status, err := manager.Pause(javbusSourceName, "site maintenance", time.Hour, DefaultSourceRegistry())
+	if err != nil {
+		t.Fatalf("Pause returned error: %v", err)
+	}
+	if status.RuntimeStatus != "paused" || status.LastErrorType != "manual_pause" {
+		t.Fatalf("paused status = %+v", status)
+	}
+	if !manager.IsCoolingDown(javbusSourceName) {
+		t.Fatal("manual pause should block source usage")
+	}
+
+	status, err = manager.Resume(javbusSourceName, DefaultSourceRegistry())
+	if err != nil {
+		t.Fatalf("Resume returned error: %v", err)
+	}
+	if status.RuntimeStatus != "healthy" || status.CooldownUntil != nil || status.LastErrorType != "" {
+		t.Fatalf("resumed status = %+v", status)
+	}
+	if manager.IsCoolingDown(javbusSourceName) {
+		t.Fatal("manual resume should unblock source usage")
+	}
+}
+
+func TestSourceHealthStatusesIncludeAllKnownSources(t *testing.T) {
+	manager := NewSourceHealthManager()
+	statuses := manager.Statuses(DefaultSourceRegistry())
+	seen := map[string]bool{}
+	for _, status := range statuses {
+		seen[status.Source] = true
+	}
+	for _, source := range allKnownSupplementSources() {
+		if !seen[source] {
+			t.Fatalf("source health statuses missing %s: %+v", source, statuses)
+		}
+	}
+}

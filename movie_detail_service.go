@@ -15,6 +15,12 @@ func NewMovieDetailService(provider DetailProvider, store MovieDetailStore) *Mov
 }
 
 func (s *MovieDetailService) EnrichMovie(ctx context.Context, sourceMovieID string) (*MovieDetailResult, error) {
+	release, err := supplementSourceBudget.Acquire(ctx, s.provider.Source())
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	detail, err := s.provider.FetchMovieDetail(ctx, sourceMovieID)
 	if err != nil {
 		return nil, err

@@ -237,6 +237,27 @@ func (c *AVBaseClient) convertTalentResponse(resp *avbaseTalentResponse) []Filmo
 	return items
 }
 
+func parseAVBaseDate(raw string) *time.Time {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	layouts := []string{
+		"2006-01-02",
+		time.RFC3339,
+		"Mon Jan 02 2006 15:04:05 GMT-0700",
+	}
+	if idx := strings.Index(raw, " ("); idx > 0 {
+		raw = strings.TrimSpace(raw[:idx])
+	}
+	for _, layout := range layouts {
+		if parsed, err := time.Parse(layout, raw); err == nil {
+			return &parsed
+		}
+	}
+	return nil
+}
+
 func (c *AVBaseClient) convertWorkDetailResponse(sourceMovieID string, raw []byte, resp *avbaseWorkDetailResponse) MovieDetail {
 	work := resp.PageProps.Work
 	if sourceMovieID == "" {
@@ -245,20 +266,25 @@ func (c *AVBaseClient) convertWorkDetailResponse(sourceMovieID string, raw []byt
 	rawNumber := strings.TrimSpace(work.WorkID)
 	normalizedNumber := normalizeMovieNumber(rawNumber)
 	displayNumber := displayDVDID(firstNonEmpty(rawNumber, sourceMovieID))
-	var releaseDate *time.Time
-	if parsed, err := time.Parse("2006-01-02", work.MinDate); err == nil {
-		releaseDate = &parsed
-	}
+	primaryProduct := work.primaryProduct()
+	releaseDate := parseAVBaseDate(firstNonEmpty(work.MinDate, primaryProduct.Date))
 	categoryNames := make([]string, 0, len(work.Genres))
 	for _, genre := range work.Genres {
 		if name := strings.TrimSpace(genre.Name); name != "" {
 			categoryNames = append(categoryNames, name)
 		}
 	}
-	actorNames := make([]string, 0, len(work.Actors))
+	actorNames := make([]string, 0, len(work.Actors)+len(work.Casts))
 	for _, actor := range work.Actors {
 		if name := strings.TrimSpace(actor.Name); name != "" {
 			actorNames = append(actorNames, name)
+		}
+	}
+	if len(actorNames) == 0 {
+		for _, cast := range work.Casts {
+			if name := strings.TrimSpace(cast.Actor.Name); name != "" {
+				actorNames = append(actorNames, name)
+			}
 		}
 	}
 	sampleImageURLs := make([]string, 0, len(work.SampleImages))
@@ -267,11 +293,21 @@ func (c *AVBaseClient) convertWorkDetailResponse(sourceMovieID string, raw []byt
 			sampleImageURLs = append(sampleImageURLs, imageURL)
 		}
 	}
+	if len(sampleImageURLs) == 0 {
+		sampleImageURLs = append(sampleImageURLs, primaryProduct.SampleImageURLs.URLs()...)
+		for _, image := range primaryProduct.SampleImages {
+			if imageURL := strings.TrimSpace(firstNonEmpty(image.URL, image.ImageURL)); imageURL != "" {
+				sampleImageURLs = append(sampleImageURLs, imageURL)
+			}
+		}
+	}
 	var runtimeMins *int
 	if work.Duration > 0 {
 		runtimeMins = &work.Duration
 	} else if work.RuntimeMins > 0 {
 		runtimeMins = &work.RuntimeMins
+	} else if parsed, err := strconv.Atoi(strings.TrimSpace(primaryProduct.ItemInfo.Volume)); err == nil && parsed > 0 {
+		runtimeMins = &parsed
 	}
 	return MovieDetail{
 		Source:           avbaseSourceName,
@@ -283,18 +319,25 @@ func (c *AVBaseClient) convertWorkDetailResponse(sourceMovieID string, raw []byt
 		Title:            work.Title,
 		ReleaseDate:      releaseDate,
 		RuntimeMins:      runtimeMins,
-		MakerName:        work.Maker.Name,
-		LabelName:        work.Label.Name,
-		SeriesName:       work.Series.Name,
+		MakerName:        firstNonEmpty(work.Maker.Name, primaryProduct.Maker.Name),
+		LabelName:        firstNonEmpty(work.Label.Name, primaryProduct.Label.Name),
+		SeriesName:       firstNonEmpty(work.Series.Name, primaryProduct.Series.Name),
 		CategoryNames:    categoryNames,
 		ActorNames:       actorNames,
-		CoverURL:         firstNonEmpty(work.ImageURL, work.CoverURL),
-		CoverThumbURL:    firstNonEmpty(work.ThumbnailURL, work.CoverThumbURL),
+		CoverURL:         firstNonEmpty(work.ImageURL, work.CoverURL, primaryProduct.ImageURL),
+		CoverThumbURL:    firstNonEmpty(work.ThumbnailURL, work.CoverThumbURL, primaryProduct.ThumbnailURL),
 		SampleImageURLs:  sampleImageURLs,
 		SampleMovieURL:   work.SampleMovieURL,
 		RawData:          raw,
 		FetchedAt:        time.Now().UTC(),
 	}
+}
+
+func (w avbaseWorkDetail) primaryProduct() avbaseProductDetail {
+	for _, product := range w.Products {
+		return product
+	}
+	return avbaseProductDetail{}
 }
 
 type avbaseTalentResponse struct {
@@ -344,10 +387,70 @@ type avbaseWorkDetail struct {
 	Series         avbaseNamedValue   `json:"series"`
 	Genres         []avbaseNamedValue `json:"genres"`
 	Actors         []avbaseNamedValue `json:"actors"`
-	SampleImages   []struct {
+	Casts          []struct {
+		Actor avbaseNamedValue `json:"actor"`
+	} `json:"casts"`
+	Products     []avbaseProductDetail `json:"products"`
+	SampleImages []struct {
 		URL      string `json:"url"`
 		ImageURL string `json:"image_url"`
 	} `json:"sample_images"`
+}
+
+type avbaseProductDetail struct {
+	Date         string           `json:"date"`
+	ImageURL     string           `json:"image_url"`
+	ThumbnailURL string           `json:"thumbnail_url"`
+	Maker        avbaseNamedValue `json:"maker"`
+	Label        avbaseNamedValue `json:"label"`
+	Series       avbaseNamedValue `json:"series"`
+	ItemInfo     struct {
+		Volume string `json:"volume"`
+	} `json:"iteminfo"`
+	SampleImageURLs avbaseImageRefs `json:"sample_image_urls"`
+	SampleImages    []struct {
+		URL      string `json:"url"`
+		ImageURL string `json:"image_url"`
+	} `json:"sample_images"`
+}
+
+type avbaseImageRefs []avbaseImageRef
+
+func (refs avbaseImageRefs) URLs() []string {
+	urls := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if imageURL := strings.TrimSpace(firstNonEmpty(ref.URL, ref.ImageURL)); imageURL != "" {
+			urls = append(urls, imageURL)
+		}
+	}
+	return urls
+}
+
+func (refs *avbaseImageRefs) UnmarshalJSON(data []byte) error {
+	var raw []json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	parsed := make([]avbaseImageRef, 0, len(raw))
+	for _, item := range raw {
+		var asString string
+		if err := json.Unmarshal(item, &asString); err == nil {
+			parsed = append(parsed, avbaseImageRef{URL: asString})
+			continue
+		}
+		var asObject avbaseImageRef
+		if err := json.Unmarshal(item, &asObject); err != nil {
+			return err
+		}
+		parsed = append(parsed, asObject)
+	}
+	*refs = parsed
+	return nil
+}
+
+type avbaseImageRef struct {
+	URL      string `json:"url"`
+	ImageURL string `json:"image_url"`
 }
 
 type avbaseNamedValue struct {

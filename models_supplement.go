@@ -44,6 +44,49 @@ type MovieDetail struct {
 	FetchedAt        time.Time
 }
 
+type MovieSearchCandidate struct {
+	Source           string
+	SourceMovieID    string
+	SourceURL        string
+	RawNumber        string
+	NormalizedNumber string
+	DisplayNumber    string
+	Title            string
+	ReleaseDate      *time.Time
+	CoverURL         string
+	Confidence       float64
+	RawData          json.RawMessage
+}
+
+type ProviderCapability struct {
+	Source              string
+	SupportsFilmography bool
+	SupportsSearch      bool
+	SupportsDetail      bool
+	FieldPriority       int
+}
+
+type SupplementSourceCapability struct {
+	Source               string         `json:"source"`
+	DisplayName          string         `json:"display_name"`
+	SupportsFilmography  bool           `json:"supports_filmography"`
+	SupportsSearch       bool           `json:"supports_search"`
+	SupportsDetail       bool           `json:"supports_detail"`
+	SupportsActorResolve bool           `json:"supports_actor_resolve"`
+	RuntimeFilmography   bool           `json:"runtime_filmography"`
+	RuntimeSearch        bool           `json:"runtime_search"`
+	RuntimeDetail        bool           `json:"runtime_detail"`
+	FieldPriority        map[string]int `json:"field_priority,omitempty"`
+}
+
+type SupplementSourceBudgetStatus struct {
+	Source            string `json:"source"`
+	DisplayName       string `json:"display_name"`
+	LocalActive       int    `json:"local_active"`
+	LocalLimit        int    `json:"local_limit"`
+	GlobalLockEnabled bool   `json:"global_lock_enabled"`
+}
+
 type ResolveOutcome struct {
 	SupplementMovieID int64
 	CreatedSupplement bool
@@ -51,6 +94,17 @@ type ResolveOutcome struct {
 }
 
 type MovieDetailResult struct {
+	Source            string                      `json:"source"`
+	SourceMovieID     string                      `json:"source_movie_id"`
+	SupplementMovieID int64                       `json:"supplement_movie_id"`
+	ResolvedRefreshed int                         `json:"resolved_refreshed"`
+	TotalFound        int                         `json:"total_found,omitempty"`
+	Details           []MovieDetailProviderResult `json:"details,omitempty"`
+	Errors            map[string]string           `json:"errors,omitempty"`
+	ProviderStatus    map[string]string           `json:"provider_status,omitempty"`
+}
+
+type MovieDetailProviderResult struct {
 	Source            string `json:"source"`
 	SourceMovieID     string `json:"source_movie_id"`
 	SupplementMovieID int64  `json:"supplement_movie_id"`
@@ -77,6 +131,11 @@ type FilmographyProvider interface {
 type DetailProvider interface {
 	Source() string
 	FetchMovieDetail(ctx context.Context, sourceMovieID string) (MovieDetail, error)
+}
+
+type SearchProvider interface {
+	Source() string
+	SearchMovie(ctx context.Context, keyword string) ([]MovieSearchCandidate, error)
 }
 
 type FilmographyStore interface {
@@ -120,6 +179,8 @@ type SupplementJob struct {
 	SupplementCreated int        `json:"supplement_created"`
 	MatchedR18        int        `json:"matched_r18"`
 	ResolvedRefreshed int        `json:"resolved_refreshed"`
+	AttemptCount      int        `json:"attempt_count"`
+	NextRunAt         *time.Time `json:"next_run_at,omitempty"`
 	CreatedAt         time.Time  `json:"created_at"`
 }
 
@@ -149,6 +210,18 @@ type SupplementJobActionResult struct {
 	Status string `json:"status"`
 }
 
+type SupplementMovieManualActionRequest struct {
+	ContentID string `json:"content_id,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+}
+
+type SupplementMovieManualActionResult struct {
+	SupplementMovieID int64  `json:"supplement_movie_id"`
+	Status            string `json:"status"`
+	MatchedContentID  string `json:"matched_content_id,omitempty"`
+	ResolvedRefreshed int    `json:"resolved_refreshed"`
+}
+
 type SupplementActressStatus struct {
 	ActressID        int            `json:"actress_id"`
 	Source           string         `json:"source"`
@@ -162,20 +235,88 @@ type SupplementActressStatus struct {
 }
 
 type SupplementMovieSummary struct {
-	ID               int64     `json:"id"`
-	CanonicalNumber  *string   `json:"canonical_number,omitempty"`
-	DvdID            *string   `json:"dvd_id,omitempty"`
+	ID                  int64     `json:"id"`
+	CanonicalNumber     *string   `json:"canonical_number,omitempty"`
+	DvdID               *string   `json:"dvd_id,omitempty"`
+	Title               *string   `json:"title,omitempty"`
+	ReleaseDate         *string   `json:"release_date,omitempty"`
+	MatchedContentID    *string   `json:"matched_content_id,omitempty"`
+	Status              string    `json:"status"`
+	Confidence          float64   `json:"confidence"`
+	NumberFamily        *string   `json:"number_family,omitempty"`
+	MatchStatus         string    `json:"match_status,omitempty"`
+	MatchReason         *string   `json:"match_reason,omitempty"`
+	MatchCandidateCount int       `json:"match_candidate_count,omitempty"`
+	Source              *string   `json:"source,omitempty"`
+	SourceMovieID       *string   `json:"source_movie_id,omitempty"`
+	SourceURL           *string   `json:"source_url,omitempty"`
+	LocalActressID      *int      `json:"local_actress_id,omitempty"`
+	ActressName         *string   `json:"actress_name,omitempty"`
+	UpdatedAt           time.Time `json:"updated_at"`
+}
+
+type SupplementMovieSources struct {
+	Movie           SupplementMovieSummary          `json:"movie"`
+	Identities      []SupplementMovieIdentity       `json:"identities"`
+	Details         []SupplementMovieSourceDetail   `json:"details"`
+	FieldValues     []SupplementMovieFieldValue     `json:"field_values"`
+	ChosenFields    []SupplementMovieFieldValue     `json:"chosen_fields"`
+	MatchCandidates []SupplementMovieMatchCandidate `json:"match_candidates"`
+	ManualActions   []SupplementMovieManualAction   `json:"manual_actions,omitempty"`
+}
+
+type SupplementMovieIdentity struct {
+	Source           string    `json:"source"`
+	SourceMovieID    string    `json:"source_movie_id"`
+	SourceURL        *string   `json:"source_url,omitempty"`
+	RawNumber        *string   `json:"raw_number,omitempty"`
+	NormalizedNumber *string   `json:"normalized_number,omitempty"`
+	Confidence       float64   `json:"confidence"`
+	CreatedAt        time.Time `json:"created_at"`
+}
+
+type SupplementMovieSourceDetail struct {
+	Source           string    `json:"source"`
+	SourceMovieID    string    `json:"source_movie_id"`
+	SourceURL        *string   `json:"source_url,omitempty"`
+	RawNumber        *string   `json:"raw_number,omitempty"`
+	NormalizedNumber *string   `json:"normalized_number,omitempty"`
 	Title            *string   `json:"title,omitempty"`
 	ReleaseDate      *string   `json:"release_date,omitempty"`
-	MatchedContentID *string   `json:"matched_content_id,omitempty"`
-	Status           string    `json:"status"`
-	Confidence       float64   `json:"confidence"`
-	Source           *string   `json:"source,omitempty"`
-	SourceMovieID    *string   `json:"source_movie_id,omitempty"`
-	SourceURL        *string   `json:"source_url,omitempty"`
-	LocalActressID   *int      `json:"local_actress_id,omitempty"`
-	ActressName      *string   `json:"actress_name,omitempty"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	RuntimeMins      *int      `json:"runtime_mins,omitempty"`
+	CoverURL         *string   `json:"cover_url,omitempty"`
+	MakerName        *string   `json:"maker_name,omitempty"`
+	LabelName        *string   `json:"label_name,omitempty"`
+	SeriesName       *string   `json:"series_name,omitempty"`
+	Genres           []string  `json:"genres,omitempty"`
+	ActorNames       []string  `json:"actor_names,omitempty"`
+	SampleImageURLs  []string  `json:"sample_image_urls,omitempty"`
+	FetchedAt        time.Time `json:"fetched_at"`
+}
+
+type SupplementMovieFieldValue struct {
+	FieldName  string    `json:"field_name"`
+	FieldValue string    `json:"field_value"`
+	Source     string    `json:"source"`
+	Confidence float64   `json:"confidence"`
+	FetchedAt  time.Time `json:"fetched_at"`
+}
+
+type SupplementMovieMatchCandidate struct {
+	CandidateContentID string          `json:"candidate_content_id"`
+	Score              float64         `json:"score"`
+	Status             string          `json:"status"`
+	ReasonsJSON        json.RawMessage `json:"reasons_json,omitempty"`
+	UpdatedAt          time.Time       `json:"updated_at"`
+}
+
+type SupplementMovieManualAction struct {
+	Action            string    `json:"action"`
+	ContentID         *string   `json:"content_id,omitempty"`
+	PreviousStatus    *string   `json:"previous_status,omitempty"`
+	PreviousContentID *string   `json:"previous_content_id,omitempty"`
+	Reason            *string   `json:"reason,omitempty"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 type SupplementMovieQuery struct {

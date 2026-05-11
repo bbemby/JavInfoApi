@@ -7,10 +7,11 @@ import (
 )
 
 var (
-	fc2PPVDisplayRegex  = regexp.MustCompile(`^FC2-?PPV-?([0-9]+)$`)
-	dvdDisplayRegex     = regexp.MustCompile(`^([A-Z]+)-?([0-9].*)$`)
-	multiHyphenRegex    = regexp.MustCompile(`-+`)
-	sourcePrefixCutsets = []string{":"}
+	fc2PPVDisplayRegex   = regexp.MustCompile(`^FC2-?PPV-?([0-9]+)$`)
+	dvdDisplayRegex      = regexp.MustCompile(`^([0-9]*[A-Z]+)-?([0-9].*)$`)
+	letterNumberKeyRegex = regexp.MustCompile(`^([A-Z]+)([0-9]+)$`)
+	multiHyphenRegex     = regexp.MustCompile(`-+`)
+	sourcePrefixCutsets  = []string{":"}
 )
 
 func normalizeMovieNumber(raw string) string {
@@ -56,6 +57,49 @@ func displayDVDID(raw string) string {
 		return matches[1] + "-" + matches[2]
 	}
 	return raw
+}
+
+func r18ContentIDCandidates(raw string) []string {
+	normalized := normalizeMovieNumber(raw)
+	if normalized == "" {
+		return nil
+	}
+	add := func(candidates []string, seen map[string]struct{}, candidate string) ([]string, map[string]struct{}) {
+		candidate = strings.ToLower(strings.TrimSpace(candidate))
+		if candidate == "" {
+			return candidates, seen
+		}
+		if seen == nil {
+			seen = make(map[string]struct{})
+		}
+		if _, ok := seen[candidate]; ok {
+			return candidates, seen
+		}
+		seen[candidate] = struct{}{}
+		return append(candidates, candidate), seen
+	}
+
+	var candidates []string
+	var seen map[string]struct{}
+	candidates, seen = add(candidates, seen, normalized)
+
+	matches := letterNumberKeyRegex.FindStringSubmatch(normalized)
+	if len(matches) != 3 || strings.HasPrefix(matches[1], "FC2PPV") {
+		return candidates
+	}
+	prefix, digits := matches[1], matches[2]
+	baseDigits := strings.TrimLeft(digits, "0")
+	if baseDigits == "" {
+		baseDigits = "0"
+	}
+	for _, width := range []int{3, 4, 5} {
+		if len(baseDigits) >= width {
+			candidates, seen = add(candidates, seen, prefix+baseDigits)
+			continue
+		}
+		candidates, seen = add(candidates, seen, prefix+strings.Repeat("0", width-len(baseDigits))+baseDigits)
+	}
+	return candidates
 }
 
 func avbaseMovieIdentity(prefix, workID string) (sourceMovieID string, rawNumber string, normalizedNumber string) {

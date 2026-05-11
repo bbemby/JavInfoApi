@@ -30,6 +30,10 @@ func buildImageURL(path *string, serviceCode string) *string {
 	if path == nil || *path == "" {
 		return nil
 	}
+	if strings.HasPrefix(*path, "http://") || strings.HasPrefix(*path, "https://") {
+		url := *path
+		return &url
+	}
 	var url string
 	switch serviceCode {
 	case "digital":

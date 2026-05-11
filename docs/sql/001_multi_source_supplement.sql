@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS source_fetch_jobs (
     supplement_created INTEGER NOT NULL DEFAULT 0,
     matched_r18 INTEGER NOT NULL DEFAULT 0,
     resolved_refreshed INTEGER NOT NULL DEFAULT 0,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    next_run_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -29,6 +31,10 @@ ALTER TABLE source_fetch_jobs
 
 ALTER TABLE source_fetch_jobs
     ADD COLUMN IF NOT EXISTS source_movie_id TEXT;
+
+ALTER TABLE source_fetch_jobs
+    ADD COLUMN IF NOT EXISTS attempt_count INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS next_run_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 ALTER TABLE source_fetch_jobs
     ALTER COLUMN status SET DEFAULT 'queued';
@@ -43,6 +49,28 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_source_fetch_jobs_active_actress
 CREATE UNIQUE INDEX IF NOT EXISTS idx_source_fetch_jobs_active_movie_detail
     ON source_fetch_jobs(source, job_type, source_movie_id)
     WHERE status IN ('queued', 'running') AND source_movie_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_source_fetch_jobs_queued_claim
+    ON source_fetch_jobs(status, next_run_at ASC, created_at ASC, id ASC)
+    WHERE status = 'queued';
+
+CREATE INDEX IF NOT EXISTS idx_source_fetch_jobs_queued_ready
+    ON source_fetch_jobs(next_run_at ASC, created_at ASC, id ASC)
+    WHERE status = 'queued';
+
+CREATE TABLE IF NOT EXISTS supplement_source_health (
+    source TEXT PRIMARY KEY,
+    runtime_status TEXT NOT NULL DEFAULT 'unknown',
+    success_count INTEGER NOT NULL DEFAULT 0,
+    failure_count INTEGER NOT NULL DEFAULT 0,
+    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+    last_success_at TIMESTAMPTZ,
+    last_failure_at TIMESTAMPTZ,
+    last_error_type TEXT,
+    last_error TEXT,
+    cooldown_until TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 CREATE TABLE IF NOT EXISTS source_filmography_items (
     id BIGSERIAL PRIMARY KEY,
@@ -106,12 +134,61 @@ CREATE TABLE IF NOT EXISTS supplement_movies (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE supplement_movies
+    ADD COLUMN IF NOT EXISTS number_family TEXT,
+    ADD COLUMN IF NOT EXISTS match_status TEXT NOT NULL DEFAULT 'candidate',
+    ADD COLUMN IF NOT EXISTS match_reason TEXT;
+
+UPDATE supplement_movies
+SET match_status = CASE
+        WHEN matched_content_id IS NOT NULL THEN 'matched_r18'
+        WHEN status = 'manual_ignored' THEN 'manual_ignored'
+        WHEN status = 'candidate' THEN 'candidate'
+        ELSE 'supplement_only'
+    END
+WHERE match_status IS NULL
+   OR match_status = ''
+   OR matched_content_id IS NOT NULL
+   OR (status = 'manual_ignored' AND match_status <> 'manual_ignored');
+
 CREATE UNIQUE INDEX IF NOT EXISTS uq_supplement_movies_canonical_number
     ON supplement_movies(canonical_number)
     WHERE canonical_number IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_supplement_movies_matched_content_id
     ON supplement_movies(matched_content_id);
+
+CREATE INDEX IF NOT EXISTS idx_supplement_movies_match_status
+    ON supplement_movies(match_status);
+
+CREATE TABLE IF NOT EXISTS supplement_movie_match_candidates (
+    id BIGSERIAL PRIMARY KEY,
+    supplement_movie_id BIGINT NOT NULL REFERENCES supplement_movies(id) ON DELETE CASCADE,
+    candidate_content_id TEXT NOT NULL,
+    score NUMERIC(5, 2) NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'candidate',
+    reasons_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (supplement_movie_id, candidate_content_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplement_match_candidates_movie
+    ON supplement_movie_match_candidates(supplement_movie_id, status, score DESC);
+
+CREATE TABLE IF NOT EXISTS supplement_movie_manual_actions (
+    id BIGSERIAL PRIMARY KEY,
+    supplement_movie_id BIGINT NOT NULL REFERENCES supplement_movies(id) ON DELETE CASCADE,
+    action TEXT NOT NULL,
+    content_id TEXT,
+    previous_status TEXT,
+    previous_content_id TEXT,
+    reason TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplement_manual_actions_movie
+    ON supplement_movie_manual_actions(supplement_movie_id, created_at DESC, id DESC);
 
 CREATE TABLE IF NOT EXISTS supplement_movie_identities (
     id BIGSERIAL PRIMARY KEY,

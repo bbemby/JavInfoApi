@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -22,6 +24,24 @@ func TestSupplementAdminMiddlewarePermitsWhenNoTokenConfigured(t *testing.T) {
 
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("expected request through without configured token, got status %d", w.Code)
+	}
+}
+
+func TestManualSupplementMovieActionsRejectMalformedJSON(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.POST("/movies/:id/match", manualMatchSupplementMovie)
+	r.POST("/movies/:id/ignore", ignoreSupplementMovie)
+	r.POST("/movies/:id/unmatch", unmatchSupplementMovie)
+
+	for _, path := range []string{"/movies/1/match", "/movies/1/ignore", "/movies/1/unmatch"} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{bad-json"))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("%s status = %d body = %s, want 400", path, w.Code, w.Body.String())
+		}
 	}
 }
 
@@ -143,16 +163,71 @@ func TestCreateSupplementMovieDetailBatchJobsRejectsExcessiveLimit(t *testing.T)
 	}
 }
 
-func TestIsRetryableSupplementJobAllowsFailedMovieDetail(t *testing.T) {
-	sourceMovieID := "prestige:SIVR-438"
-	job := SupplementJob{
-		Source:        avbaseSourceName,
-		JobType:       "movie_detail",
-		SourceMovieID: &sourceMovieID,
-		Status:        "failed",
+func TestProviderSmokeSamplesFromRequestUsesDefaultSamples(t *testing.T) {
+	samples, err := providerSmokeSamplesFromRequest(ProviderSmokeRequest{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !isRetryableSupplementJob(job) {
-		t.Fatal("expected failed avbase movie_detail job to be retryable")
+	if len(samples) != 4 {
+		t.Fatalf("default smoke sample count = %d, want 4", len(samples))
+	}
+}
+
+func TestProviderSmokeSamplesFromRequestFiltersDefaultSamplesBySource(t *testing.T) {
+	samples, err := providerSmokeSamplesFromRequest(ProviderSmokeRequest{Source: fc2SourceName})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(samples) != 2 {
+		t.Fatalf("fc2 smoke sample count = %d, want 2", len(samples))
+	}
+	for _, sample := range samples {
+		if sample.Source != fc2SourceName {
+			t.Fatalf("filtered sample source = %q, want fc2", sample.Source)
+		}
+	}
+}
+
+func TestProviderSmokeSamplesFromRequestRejectsInvalidSamples(t *testing.T) {
+	cases := []ProviderSmokeRequest{
+		{Source: "missing", SourceMovieID: "SIVR-438"},
+		{Source: allSourceName, SourceMovieID: "SIVR-438"},
+		{Samples: make([]ProviderSmokeSample, 21)},
+	}
+	for _, req := range cases {
+		if _, err := providerSmokeSamplesFromRequest(req); err == nil {
+			t.Fatalf("providerSmokeSamplesFromRequest(%+v) returned nil error", req)
+		}
+	}
+}
+
+func TestRunSupplementProviderSmokeRejectsMalformedJSON(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.POST("/providers/smoke", runSupplementProviderSmoke)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/providers/smoke", strings.NewReader("{bad-json"))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body = %s, want 400", w.Code, w.Body.String())
+	}
+}
+
+func TestIsRetryableSupplementJobAllowsFailedMovieDetail(t *testing.T) {
+	for _, source := range []string{avbaseSourceName, fanzaSourceName, allSourceName} {
+		sourceMovieID := "prestige:SIVR-438"
+		job := SupplementJob{
+			Source:        source,
+			JobType:       "movie_detail",
+			SourceMovieID: &sourceMovieID,
+			Status:        "failed",
+		}
+		if !isRetryableSupplementJob(job) {
+			t.Fatalf("expected failed %s movie_detail job to be retryable", source)
+		}
 	}
 }
 
@@ -211,6 +286,49 @@ func TestSupplementJobSerializesSourceMovieID(t *testing.T) {
 	}
 }
 
+func TestListSupplementSourcesReturnsCapabilities(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.GET("/sources", listSupplementSources)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/sources", nil))
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s, want 200", w.Code, w.Body.String())
+	}
+	var decoded []SupplementSourceCapability
+	if err := json.Unmarshal(w.Body.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded) == 0 {
+		t.Fatal("expected source capabilities")
+	}
+	if decoded[0].Source != avbaseSourceName || !decoded[0].SupportsFilmography {
+		t.Fatalf("first source = %+v, want avbase filmography", decoded[0])
+	}
+}
+
+func TestGetSupplementMovieSourcesRejectsInvalidID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.GET("/movies/:id/sources", getSupplementMovieSources)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/movies/not-a-number/sources", nil))
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body = %s, want 400", w.Code, w.Body.String())
+	}
+}
+
+func TestMovieDetailSeedIDFallsBackToCanonicalNumber(t *testing.T) {
+	canonicalNumber := "UMD1010"
+	if got := movieDetailSeedID(SupplementMovieSummary{CanonicalNumber: &canonicalNumber}); got != "UMD1010" {
+		t.Fatalf("movieDetailSeedID = %q, want canonical number", got)
+	}
+}
+
 func TestSupplementJobActionResultSerializesStatus(t *testing.T) {
 	body, err := json.Marshal(SupplementJobActionResult{JobID: 99, Status: "failed"})
 	if err != nil {
@@ -223,5 +341,22 @@ func TestSupplementJobActionResultSerializesStatus(t *testing.T) {
 	}
 	if decoded["status"] != "failed" {
 		t.Fatalf("expected status in JSON, got %s", string(body))
+	}
+}
+
+func TestSupplementJobIdleDelayUsesNextQueuedRunAt(t *testing.T) {
+	now := time.Date(2026, 5, 11, 8, 0, 0, 0, time.UTC)
+	next := now.Add(37 * time.Second)
+	if got := supplementJobIdleDelay(now, &next); got != 37*time.Second {
+		t.Fatalf("idle delay = %s, want 37s", got)
+	}
+
+	past := now.Add(-time.Second)
+	if got := supplementJobIdleDelay(now, &past); got != 0 {
+		t.Fatalf("past idle delay = %s, want immediate retry", got)
+	}
+
+	if got := supplementJobIdleDelay(now, nil); got != 5*time.Second {
+		t.Fatalf("nil idle delay = %s, want fallback", got)
 	}
 }
