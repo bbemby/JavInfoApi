@@ -72,6 +72,20 @@ CREATE TABLE IF NOT EXISTS supplement_source_health (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS provider_smoke_runs (
+    id BIGSERIAL PRIMARY KEY,
+    generated_at TIMESTAMPTZ NOT NULL,
+    total INTEGER NOT NULL DEFAULT 0,
+    ok_count INTEGER NOT NULL DEFAULT 0,
+    failed_count INTEGER NOT NULL DEFAULT 0,
+    request JSONB NOT NULL DEFAULT '{}'::jsonb,
+    response JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_provider_smoke_runs_created
+    ON provider_smoke_runs(created_at DESC, id DESC);
+
 CREATE TABLE IF NOT EXISTS source_filmography_items (
     id BIGSERIAL PRIMARY KEY,
     source TEXT NOT NULL,

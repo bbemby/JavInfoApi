@@ -52,6 +52,7 @@ func TestMovieDetailAllServiceEnrichMovieRunsDirectAndSearchProviders(t *testing
 			NormalizedNumber: "UMD1010",
 			DisplayNumber:    "UMD-1010",
 			Title:            "avbase detail",
+			CoverURL:         "https://example.test/avbase.jpg",
 			FetchedAt:        time.Now().UTC(),
 		},
 	}
@@ -63,6 +64,7 @@ func TestMovieDetailAllServiceEnrichMovieRunsDirectAndSearchProviders(t *testing
 			NormalizedNumber: "UMD1010",
 			DisplayNumber:    "UMD-1010",
 			Title:            "fanza detail",
+			CoverURL:         "https://example.test/fanza.jpg",
 			FetchedAt:        time.Now().UTC(),
 		},
 	}
@@ -120,6 +122,7 @@ func TestMovieDetailAllServiceTimesOutSlowProviderWithoutFailingFastProvider(t *
 			NormalizedNumber: "UMD1010",
 			DisplayNumber:    "UMD-1010",
 			Title:            "fast detail",
+			CoverURL:         "https://example.test/fanza.jpg",
 			FetchedAt:        time.Now().UTC(),
 		},
 	}

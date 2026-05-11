@@ -2508,6 +2508,56 @@
           }
         }
       }
+    },
+    "/api/v1/supplement/providers/smoke/runs": {
+      "get": {
+        "summary": "补全 provider smoke 诊断历史",
+        "description": "返回最近的 provider smoke 诊断运行记录，用于管理页查看最近一次或最近多次 provider 质量状态。服务端自动保留最近 200 条记录。",
+        "operationId": "listSupplementProviderSmokeRuns",
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            },
+            "description": "返回记录数，默认 10，最大 50"
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "只返回包含该来源报告的运行记录，例如 fc2"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "provider smoke 诊断历史列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderSmokeRunSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4123,6 +4173,48 @@
             "type": "string"
           }
         }
+      },
+      "ProviderSmokeRunSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "ok": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "request": {
+            "$ref": "#/components/schemas/ProviderSmokeRequest"
+          },
+          "response": {
+            "$ref": "#/components/schemas/ProviderSmokeResponse"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "generated_at",
+          "total",
+          "ok",
+          "failed",
+          "request",
+          "response",
+          "created_at"
+        ]
       }
     },
     "securitySchemes": {

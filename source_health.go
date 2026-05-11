@@ -321,6 +321,8 @@ func classifySupplementSourceError(err error) string {
 		return "timeout"
 	case strings.Contains(text, "http status"), strings.Contains(text, "status code"):
 		return "http_status"
+	case strings.Contains(text, "low quality detail"):
+		return "parser_mismatch"
 	case strings.Contains(text, "parse"), strings.Contains(text, "selector"):
 		return "parser_mismatch"
 	case strings.Contains(text, "connection"), strings.Contains(text, "network"), strings.Contains(text, "proxy"):

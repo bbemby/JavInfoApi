@@ -13,6 +13,7 @@ import (
 )
 
 const supplementJobMaxAttempts = 3
+const providerSmokeRunRetentionLimit = 200
 
 type supplementRepository struct {
 	pool *pgxpool.Pool
@@ -63,6 +64,20 @@ func (r *supplementRepository) EnsureSupplementRuntimeSchema(ctx context.Context
 		CREATE INDEX IF NOT EXISTS idx_source_fetch_jobs_queued_ready
 			ON source_fetch_jobs(next_run_at ASC, created_at ASC, id ASC)
 			WHERE status = 'queued';
+
+		CREATE TABLE IF NOT EXISTS provider_smoke_runs (
+			id BIGSERIAL PRIMARY KEY,
+			generated_at TIMESTAMPTZ NOT NULL,
+			total INTEGER NOT NULL DEFAULT 0,
+			ok_count INTEGER NOT NULL DEFAULT 0,
+			failed_count INTEGER NOT NULL DEFAULT 0,
+			request JSONB NOT NULL DEFAULT '{}'::jsonb,
+			response JSONB NOT NULL DEFAULT '{}'::jsonb,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		);
+
+		CREATE INDEX IF NOT EXISTS idx_provider_smoke_runs_created
+			ON provider_smoke_runs(created_at DESC, id DESC);
 	`)
 	return err
 }
@@ -2224,6 +2239,106 @@ func (r *supplementRepository) ListSupplementSourceHealth(ctx context.Context) (
 		out = append(out, status)
 	}
 	return out, rows.Err()
+}
+
+func (r *supplementRepository) InsertProviderSmokeRun(ctx context.Context, req ProviderSmokeRequest, response ProviderSmokeResponse) (int64, error) {
+	requestJSON, err := json.Marshal(req)
+	if err != nil {
+		return 0, err
+	}
+	responseJSON, err := json.Marshal(response)
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	err = r.pool.QueryRow(ctx, `
+		INSERT INTO provider_smoke_runs (
+			generated_at, total, ok_count, failed_count, request, response, created_at
+		) VALUES ($1,$2,$3,$4,$5,$6,NOW())
+		RETURNING id
+	`, response.GeneratedAt, response.Total, response.OK, response.Failed, requestJSON, responseJSON).Scan(&id)
+	return id, err
+}
+
+func (r *supplementRepository) PruneProviderSmokeRuns(ctx context.Context, keep int) (int64, error) {
+	keep = clampProviderSmokeRunRetentionLimit(keep)
+	result, err := r.pool.Exec(ctx, `
+		DELETE FROM provider_smoke_runs
+		WHERE id IN (
+			SELECT id
+			FROM provider_smoke_runs
+			ORDER BY created_at DESC, id DESC
+			OFFSET $1
+		)
+	`, keep)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+func (r *supplementRepository) ListProviderSmokeRuns(ctx context.Context, limit int, source string) ([]ProviderSmokeRunSummary, error) {
+	limit = clampProviderSmokeRunListLimit(limit)
+	source = normalizeSourceName(source)
+	args := []interface{}{}
+	whereClause := ""
+	if source != "" {
+		whereClause = `
+			WHERE request->>'source' = $1
+				OR EXISTS (
+					SELECT 1
+					FROM jsonb_array_elements(response->'reports') AS report
+					WHERE report->>'source' = $1
+				)
+		`
+		args = append(args, source)
+	}
+	args = append(args, limit)
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+		SELECT id, generated_at, total, ok_count, failed_count, request, response, created_at
+		FROM provider_smoke_runs
+		%s
+		ORDER BY created_at DESC, id DESC
+		LIMIT $%d
+	`, whereClause, len(args)), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	runs := []ProviderSmokeRunSummary{}
+	for rows.Next() {
+		var run ProviderSmokeRunSummary
+		var requestJSON []byte
+		var responseJSON []byte
+		if err := rows.Scan(&run.ID, &run.GeneratedAt, &run.Total, &run.OK, &run.Failed, &requestJSON, &responseJSON, &run.CreatedAt); err != nil {
+			return nil, err
+		}
+		if len(requestJSON) > 0 {
+			_ = json.Unmarshal(requestJSON, &run.Request)
+		}
+		if len(responseJSON) > 0 {
+			_ = json.Unmarshal(responseJSON, &run.Response)
+		}
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
+}
+
+func clampProviderSmokeRunListLimit(limit int) int {
+	if limit < 1 {
+		return 10
+	}
+	if limit > 50 {
+		return 50
+	}
+	return limit
+}
+
+func clampProviderSmokeRunRetentionLimit(keep int) int {
+	if keep < 1 {
+		return providerSmokeRunRetentionLimit
+	}
+	return keep
 }
 
 type rowScanner interface {

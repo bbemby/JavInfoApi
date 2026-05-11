@@ -104,3 +104,24 @@ func TestMovieDetailServiceEnrichMovie(t *testing.T) {
 		t.Fatalf("result = %+v, want supplement 42 and one refresh", result)
 	}
 }
+
+func TestMovieDetailServiceRejectsLowQualityDefaultPage(t *testing.T) {
+	provider := &fakeDetailProvider{
+		source: fc2SourceName,
+		detail: MovieDetail{
+			Title:       "コンテンツマーケット",
+			CoverURL:    "https://adult.contents.fc2.com/assets/main_logo.png",
+			RuntimeMins: intPtr(62),
+		},
+	}
+	store := &fakeMovieDetailStore{}
+	service := NewMovieDetailService(provider, store)
+
+	_, err := service.EnrichMovie(context.Background(), "FC2-PPV-1234567")
+	if err == nil {
+		t.Fatal("EnrichMovie returned nil error for default page detail")
+	}
+	if store.detail.Source != "" {
+		t.Fatalf("low quality detail was written: %+v", store.detail)
+	}
+}

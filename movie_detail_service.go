@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 )
+
+const minMovieDetailWriteQualityScore = 3
 
 type MovieDetailService struct {
 	provider DetailProvider
@@ -38,6 +42,9 @@ func (s *MovieDetailService) EnrichMovie(ctx context.Context, sourceMovieID stri
 	if detail.FetchedAt.IsZero() {
 		detail.FetchedAt = time.Now().UTC()
 	}
+	if err := validateMovieDetailForWrite(detail); err != nil {
+		return nil, err
+	}
 
 	if err := s.store.UpsertSourceMovieDetail(ctx, detail); err != nil {
 		return nil, err
@@ -60,6 +67,17 @@ func (s *MovieDetailService) EnrichMovie(ctx context.Context, sourceMovieID stri
 		SupplementMovieID: supplementMovieID,
 		ResolvedRefreshed: refreshed,
 	}, nil
+}
+
+func validateMovieDetailForWrite(detail MovieDetail) error {
+	quality := scoreMovieDetail(detail)
+	if len(quality.Warnings) > 0 {
+		return fmt.Errorf("low quality detail from %s:%s: %s", detail.Source, detail.SourceMovieID, strings.Join(quality.Warnings, ","))
+	}
+	if quality.Score < minMovieDetailWriteQualityScore {
+		return fmt.Errorf("low quality detail from %s:%s: score %d/%d", detail.Source, detail.SourceMovieID, quality.Score, quality.MaxScore)
+	}
+	return nil
 }
 
 func firstNonEmpty(values ...string) string {

@@ -87,6 +87,17 @@ type SupplementSourceBudgetStatus struct {
 	GlobalLockEnabled bool   `json:"global_lock_enabled"`
 }
 
+type ProviderSmokeRunSummary struct {
+	ID          int64                 `json:"id"`
+	GeneratedAt time.Time             `json:"generated_at"`
+	Total       int                   `json:"total"`
+	OK          int                   `json:"ok"`
+	Failed      int                   `json:"failed"`
+	Request     ProviderSmokeRequest  `json:"request"`
+	Response    ProviderSmokeResponse `json:"response"`
+	CreatedAt   time.Time             `json:"created_at"`
+}
+
 type ResolveOutcome struct {
 	SupplementMovieID int64
 	CreatedSupplement bool

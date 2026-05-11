@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -850,6 +851,24 @@ func listSupplementSourceBudgets(c *gin.Context) {
 	c.JSON(http.StatusOK, supplementSourceBudget.Statuses(DefaultSourceRegistry()))
 }
 
+func listSupplementProviderSmokeRuns(c *gin.Context) {
+	limit := clampProviderSmokeRunListLimit(getQueryInt(c, "limit", 10))
+	source := normalizeSourceName(c.Query("source"))
+	if source != "" && (!supportsDetailJobSource(source) || isAllSource(source)) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported detail source: " + source})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+	defer cancel()
+
+	runs, err := newSupplementRepository(pool).ListProviderSmokeRuns(ctx, limit, source)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, runs)
+}
+
 func runSupplementProviderSmoke(c *gin.Context) {
 	var req ProviderSmokeRequest
 	if !bindOptionalSupplementJSON(c, &req) {
@@ -877,6 +896,18 @@ func runSupplementProviderSmoke(c *gin.Context) {
 			response.OK++
 		} else {
 			response.Failed++
+		}
+	}
+	if pool != nil {
+		persistCtx, persistCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer persistCancel()
+		repo := newSupplementRepository(pool)
+		if _, err := repo.InsertProviderSmokeRun(persistCtx, req, response); err != nil {
+			log.Printf("Failed to persist provider smoke run: %v", err)
+		} else if pruned, err := repo.PruneProviderSmokeRuns(persistCtx, providerSmokeRunRetentionLimit); err != nil {
+			log.Printf("Failed to prune provider smoke runs: %v", err)
+		} else if pruned > 0 {
+			log.Printf("Pruned %d provider smoke run(s)", pruned)
 		}
 	}
 	c.JSON(http.StatusOK, response)

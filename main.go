@@ -89,6 +89,7 @@ func main() {
 	supplementRoutes.GET("/movies", listSupplementMovies)
 	supplementRoutes.GET("/sources/health", listSupplementSourceHealth)
 	supplementRoutes.GET("/sources/budgets", listSupplementSourceBudgets)
+	supplementRoutes.GET("/providers/smoke/runs", listSupplementProviderSmokeRuns)
 	supplementRoutes.POST("/providers/smoke", runSupplementProviderSmoke)
 	supplementRoutes.POST("/sources/:source/pause", pauseSupplementSource)
 	supplementRoutes.POST("/sources/:source/resume", resumeSupplementSource)

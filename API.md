@@ -1130,6 +1130,45 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 
 `quality.warnings` 目前会标记 `default_title`、`default_image` 等疑似默认页/默认资源问题。诊断接口不会返回 provider `raw_data`。
 
+##### 9.17a 补全 Provider Smoke 诊断历史
+
+**接口**: `GET /api/v1/supplement/providers/smoke/runs`
+
+**描述**: 返回最近的 provider smoke 诊断运行记录。每次调用 smoke 诊断接口都会保存一条运行记录，便于管理页展示最近一次默认样本或自定义样本的结果。该历史只保存诊断请求和诊断报告 JSON，不写入影片详情补全层，并自动保留最近 200 条记录。
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| limit | int | 否 | 返回记录数，1-50，默认 10 | `limit=5` |
+| source | string | 否 | 只返回包含该来源报告的运行记录 | `source=fc2` |
+
+**响应示例**:
+
+```json
+[
+  {
+    "id": 12,
+    "generated_at": "2026-05-12T00:10:00Z",
+    "total": 1,
+    "ok": 1,
+    "failed": 0,
+    "request": {
+      "source": "fc2",
+      "source_movie_id": "FC2-PPV-4899130"
+    },
+    "response": {
+      "generated_at": "2026-05-12T00:10:00Z",
+      "total": 1,
+      "ok": 1,
+      "failed": 0,
+      "reports": []
+    },
+    "created_at": "2026-05-12T00:10:00Z"
+  }
+]
+```
+
 ##### 9.18 补全影片详情抓取
 
 **接口**: `POST /api/v1/supplement/movies/detail`

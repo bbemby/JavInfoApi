@@ -201,6 +201,21 @@ func TestProviderSmokeSamplesFromRequestRejectsInvalidSamples(t *testing.T) {
 	}
 }
 
+func TestProviderSmokeRunLimitsAreClamped(t *testing.T) {
+	if got := clampProviderSmokeRunListLimit(0); got != 10 {
+		t.Fatalf("list limit 0 = %d, want 10", got)
+	}
+	if got := clampProviderSmokeRunListLimit(80); got != 50 {
+		t.Fatalf("list limit 80 = %d, want 50", got)
+	}
+	if got := clampProviderSmokeRunRetentionLimit(0); got != providerSmokeRunRetentionLimit {
+		t.Fatalf("retention limit 0 = %d, want default %d", got, providerSmokeRunRetentionLimit)
+	}
+	if got := clampProviderSmokeRunRetentionLimit(20); got != 20 {
+		t.Fatalf("retention limit 20 = %d, want 20", got)
+	}
+}
+
 func TestRunSupplementProviderSmokeRejectsMalformedJSON(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -209,6 +224,20 @@ func TestRunSupplementProviderSmokeRejectsMalformedJSON(t *testing.T) {
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/providers/smoke", strings.NewReader("{bad-json"))
 	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body = %s, want 400", w.Code, w.Body.String())
+	}
+}
+
+func TestListProviderSmokeRunsRejectsUnsupportedSource(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.GET("/providers/smoke/runs", listSupplementProviderSmokeRuns)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/providers/smoke/runs?source=missing", nil)
 	r.ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {

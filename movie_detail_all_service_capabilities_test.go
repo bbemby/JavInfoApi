@@ -15,6 +15,7 @@ func TestMovieDetailAllServiceReportsProviderStatus(t *testing.T) {
 			NormalizedNumber: "UMD1010",
 			DisplayNumber:    "UMD-1010",
 			Title:            "fanza detail",
+			CoverURL:         "https://example.test/fanza.jpg",
 			FetchedAt:        time.Now().UTC(),
 		},
 	}
