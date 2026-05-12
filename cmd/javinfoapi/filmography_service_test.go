@@ -73,9 +73,9 @@ func TestSupplementActressFilmographyUsesBestJapaneseName(t *testing.T) {
 		}},
 	}
 	store := &fakeFilmographyStore{
-		actress: Actress{ID: 10, NameRomaji: strPtr("Ruka Itoi"), NameKanji: strPtr("糸井瑠花")},
-		inserted: []bool{true},
-		outcomes: []ResolveOutcome{{CreatedSupplement: true}},
+		actress:      Actress{ID: 10, NameRomaji: strPtr("Ruka Itoi"), NameKanji: strPtr("糸井瑠花")},
+		inserted:     []bool{true},
+		outcomes:     []ResolveOutcome{{CreatedSupplement: true}},
 		refreshCount: 1,
 	}
 	service := NewFilmographyService(provider, store)
@@ -101,9 +101,9 @@ func TestSupplementActressFilmographyCountsInsertedUpdatedMatched(t *testing.T) 
 		},
 	}
 	store := &fakeFilmographyStore{
-		actress: Actress{ID: 11, NameKana: strPtr("かな名")},
-		inserted: []bool{true, false},
-		outcomes: []ResolveOutcome{{MatchedContentID: "aaa001"}, {CreatedSupplement: true}},
+		actress:      Actress{ID: 11, NameKana: strPtr("かな名")},
+		inserted:     []bool{true, false},
+		outcomes:     []ResolveOutcome{{MatchedContentID: "aaa001"}, {CreatedSupplement: true}},
 		refreshCount: 2,
 	}
 	service := NewFilmographyService(provider, store)

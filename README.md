@@ -32,10 +32,16 @@ cp .env.example .env
 # Edit .env with your database credentials
 
 # Build
-go build -o JavInfoApi .
+go build -o JavInfoApi ./cmd/javinfoapi
 
 # Run
 ./JavInfoApi
+```
+
+For local development, you can also run the API directly:
+
+```bash
+go run ./cmd/javinfoapi
 ```
 
 The API will be available at `http://localhost:8080`.
@@ -115,7 +121,10 @@ Configure via environment variables or `.env` file:
 
 ```
 JavInfoApi/
-├── main.go          # Application entry point
+├── cmd/
+│   └── javinfoapi/  # Application entry point and package-local code
+├── docs/            # Design notes and SQL migrations
+├── scripts/         # Local verification and smoke checks
 ├── API.md           # API documentation
 ├── openapi.json     # OpenAPI specification
 └── .env.example     # Configuration template
