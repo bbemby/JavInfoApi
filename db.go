@@ -26,6 +26,9 @@ type Config struct {
 	ServerHost           string
 	ServerPort           string
 	SupplementAdminToken string
+	RequestSlowLogMs     int32
+	EnablePprof          bool
+	CacheTTLSeconds      int32
 }
 
 func loadConfig() Config {
@@ -40,6 +43,9 @@ func loadConfig() Config {
 		ServerHost:           getEnv("SERVER_HOST", "0.0.0.0"),
 		ServerPort:           getEnv("SERVER_PORT", "8080"),
 		SupplementAdminToken: getEnv("SUPPLEMENT_ADMIN_TOKEN", ""),
+		RequestSlowLogMs:     getEnvInt("REQUEST_SLOW_LOG_MS", 500),
+		EnablePprof:          getEnvBool("ENABLE_PPROF", false),
+		CacheTTLSeconds:      getEnvInt("CACHE_TTL_SECONDS", 300),
 	}
 }
 
@@ -54,6 +60,15 @@ func getEnvInt(key string, defaultValue int32) int32 {
 	if value := os.Getenv(key); value != "" {
 		if i, err := strconv.Atoi(value); err == nil {
 			return int32(i)
+		}
+	}
+	return defaultValue
+}
+
+func getEnvBool(key string, defaultValue bool) bool {
+	if value := os.Getenv(key); value != "" {
+		if b, err := strconv.ParseBool(value); err == nil {
+			return b
 		}
 	}
 	return defaultValue

@@ -1172,9 +1172,7 @@ func (r *supplementRepository) ListResolvedActressVideos(ctx context.Context, q 
 		argIndex++
 	}
 	if q.Year > 0 {
-		whereClause += fmt.Sprintf(" AND EXTRACT(YEAR FROM rv.release_date) = $%d", argIndex)
-		args = append(args, q.Year)
-		argIndex++
+		argIndex = appendYearDateRange(&whereClause, &args, argIndex, "rv.release_date", q.Year, q.Year)
 	}
 
 	var totalCount int

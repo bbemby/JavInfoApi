@@ -17,6 +17,7 @@ var pool *pgxpool.Pool
 
 func main() {
 	cfg := loadConfig()
+	apiResponseCache.SetTTL(time.Duration(cfg.CacheTTLSeconds) * time.Second)
 
 	var err error
 	pool, err = initDB(cfg)
@@ -37,13 +38,16 @@ func main() {
 	defer stopSupplementWorkers()
 	startSupplementJobWorkers(workerCtx, supplementRepo, supplementJobWorkerCount)
 
-	r := gin.Default()
+	r := gin.New()
+	r.Use(requestObservabilityMiddleware(time.Duration(cfg.RequestSlowLogMs) * time.Millisecond))
+	r.Use(gin.Recovery())
 
 	// CORS middleware
 	r.Use(func(c *gin.Context) {
 		c.Header("Access-Control-Allow-Origin", "*")
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
-		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Supplement-Admin-Token")
+		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Supplement-Admin-Token, X-Request-ID")
+		c.Header("Access-Control-Expose-Headers", "X-Request-ID, X-Query-Warning, X-Cache-Status")
 		if c.Request.Method == "OPTIONS" {
 			c.AbortWithStatus(http.StatusNoContent)
 			return
@@ -52,6 +56,14 @@ func main() {
 	})
 
 	r.GET("/health", healthCheck)
+	r.GET("/api/v1/status", getAPIStatus)
+	r.GET("/metrics", metricsHandler)
+	if cfg.EnablePprof {
+		if cfg.SupplementAdminToken == "" {
+			log.Println("ENABLE_PPROF=true without SUPPLEMENT_ADMIN_TOKEN; /debug/pprof is unauthenticated")
+		}
+		registerPprofRoutes(r, cfg.SupplementAdminToken)
+	}
 	r.PATCH("/api/v1/config", updateRuntimeConfig)
 
 	// Video endpoints

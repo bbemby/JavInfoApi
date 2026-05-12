@@ -14,13 +14,9 @@ import (
 
 func listActresses(c *gin.Context) {
 	q := c.Query("q")
-	page := getQueryInt(c, "page", 1)
-	pageSize := getQueryInt(c, "page_size", 20)
-	if pageSize > 100 {
-		pageSize = 100
-	}
-	if page < 1 {
-		page = 1
+	page, pageSize, ok := parsePaginationParams(c, 20, 100)
+	if !ok {
+		return
 	}
 	offset := (page - 1) * pageSize
 
@@ -73,7 +69,7 @@ func listActresses(c *gin.Context) {
 		Page:       page,
 		PageSize:   pageSize,
 		TotalCount: totalCount,
-		TotalPages: (totalCount + pageSize - 1) / pageSize,
+		TotalPages: calculateTotalPages(totalCount, pageSize),
 	})
 }
 
@@ -119,22 +115,27 @@ func getActressVideos(c *gin.Context) {
 		return
 	}
 
-	page := getQueryInt(c, "page", 1)
-	pageSize := getQueryInt(c, "page_size", 20)
+	page, pageSize, ok := parsePaginationParams(c, 20, 100)
+	if !ok {
+		return
+	}
 	serviceCode := c.Query("service_code")
-	year := getQueryInt(c, "year", 0)
-	makerID := getQueryInt(c, "maker_id", 0)
+	_, yearFrom, yearTo, ok := parseYearFilters(c)
+	if !ok {
+		return
+	}
+	makerID, ok := parsePositiveQueryFilter(c, "maker_id")
+	if !ok {
+		return
+	}
 	makerName := c.Query("maker_name")
-	categoryID := getQueryInt(c, "category_id", 0)
+	categoryID, ok := parsePositiveQueryFilter(c, "category_id")
+	if !ok {
+		return
+	}
 	categoryName := c.Query("category_name")
 	sortBy := c.Query("sort_by")
 
-	if pageSize > 100 {
-		pageSize = 100
-	}
-	if page < 1 {
-		page = 1
-	}
 	offset := (page - 1) * pageSize
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
@@ -150,17 +151,15 @@ func getActressVideos(c *gin.Context) {
 		argIndex++
 	}
 
-	if year > 0 {
-		whereClause += fmt.Sprintf(" AND EXTRACT(YEAR FROM v.release_date) = $%d", argIndex)
-		args = append(args, year)
-		argIndex++
+	if yearFrom > 0 || yearTo > 0 {
+		argIndex = appendYearDateRange(&whereClause, &args, argIndex, "v.release_date", yearFrom, yearTo)
 	}
 
 	// Use helper for maker name resolution
-	argIndex = applyNameFilter(ctx, "derived_maker", "v.maker_id", makerID, makerName,
+	argIndex, _ = applyNameFilter(ctx, "derived_maker", "v.maker_id", makerID, makerName,
 		[]string{"name_en", "name_ja"}, &whereClause, &args, argIndex)
 
-	argIndex = applyCategoryFilter(ctx, categoryID, categoryName, &whereClause, &args, argIndex)
+	argIndex, _ = applyCategoryFilter(ctx, categoryID, categoryName, &whereClause, &args, argIndex)
 
 	// Count
 	var totalCount int
@@ -172,7 +171,10 @@ func getActressVideos(c *gin.Context) {
 	}
 
 	// Sort
-	orderClause := parseSortClause(sortBy, "v.")
+	orderClause, ok := parseSortClauseStrict(c, sortBy, "v.")
+	if !ok {
+		return
+	}
 
 	args = append(args, pageSize, offset)
 	rows, err := pool.Query(ctx, fmt.Sprintf(`
@@ -208,7 +210,7 @@ func getActressVideos(c *gin.Context) {
 		Page:       page,
 		PageSize:   pageSize,
 		TotalCount: totalCount,
-		TotalPages: (totalCount + pageSize - 1) / pageSize,
+		TotalPages: calculateTotalPages(totalCount, pageSize),
 	})
 }
 
@@ -220,18 +222,16 @@ func getResolvedActressVideos(c *gin.Context) {
 		return
 	}
 
-	page := getQueryInt(c, "page", 1)
-	pageSize := getQueryInt(c, "page_size", 20)
+	page, pageSize, ok := parsePaginationParams(c, 20, 100)
+	if !ok {
+		return
+	}
 	serviceCode := c.Query("service_code")
-	year := getQueryInt(c, "year", 0)
+	year, _, _, ok := parseYearFilters(c)
+	if !ok {
+		return
+	}
 	sortBy := c.Query("sort_by")
-
-	if pageSize > 100 {
-		pageSize = 100
-	}
-	if page < 1 {
-		page = 1
-	}
 
 	unsupported := []string{"maker_id", "maker_name", "category_id", "category_name"}
 	for _, key := range unsupported {
@@ -267,7 +267,7 @@ func getResolvedActressVideos(c *gin.Context) {
 		Page:       page,
 		PageSize:   pageSize,
 		TotalCount: totalCount,
-		TotalPages: (totalCount + pageSize - 1) / pageSize,
+		TotalPages: calculateTotalPages(totalCount, pageSize),
 	})
 }
 
@@ -317,11 +317,19 @@ func batchActressVideos(c *gin.Context) {
 
 	ch := make(chan resultEntry, len(req.IDs))
 	var wg sync.WaitGroup
+	sem := make(chan struct{}, 4)
 
 	for _, actressID := range req.IDs {
 		wg.Add(1)
 		go func(aid int) {
 			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				return
+			}
+
 			var totalCount int
 			err := pool.QueryRow(ctx,
 				"SELECT COUNT(*) FROM derived_video_actress WHERE actress_id = $1", aid,
@@ -336,7 +344,7 @@ func batchActressVideos(c *gin.Context) {
 				FROM derived_video v
 				JOIN derived_video_actress va ON v.content_id = va.content_id
 				WHERE va.actress_id = $1
-				ORDER BY v.release_date DESC NULLS LAST
+				ORDER BY v.release_date DESC NULLS LAST, v.content_id DESC
 				LIMIT $2 OFFSET $3
 			`, aid, pageSize, offset)
 			if err != nil {

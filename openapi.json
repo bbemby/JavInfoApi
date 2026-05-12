@@ -15,7 +15,7 @@
     "/api/v1/videos/search": {
       "get": {
         "summary": "搜索视频",
-        "description": "多条件组合搜索视频。release_date_from/release_date_to 必须为 YYYY-MM-DD 格式，否则返回 400",
+        "description": "多条件组合搜索视频。release_date_from/release_date_to 必须为 YYYY-MM-DD 格式，否则返回 400；include_total=0 可跳过总数统计；cursor 仅支持默认排序。",
         "operationId": "searchVideos",
         "parameters": [
           {
@@ -37,7 +37,7 @@
           {
             "name": "dvd_id",
             "in": "query",
-            "description": "DVD编号（自动处理横杠和大小写，dvd_id 匹配不到时自动尝试 content_id 匹配）",
+            "description": "DVD编号（自动处理横杠、下划线、空格和大小写，优先标准化精确匹配，匹配不到时自动尝试 content_id fallback）。",
             "schema": {
               "type": "string"
             }
@@ -47,7 +47,8 @@
             "in": "query",
             "description": "厂商ID（精确匹配，优先于 maker_name）",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -63,7 +64,8 @@
             "in": "query",
             "description": "系列ID（精确匹配，优先于 series_name）",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -79,7 +81,8 @@
             "in": "query",
             "description": "演员ID（精确匹配，优先于 actress_name）",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -95,7 +98,8 @@
             "in": "query",
             "description": "分类ID（精确匹配，优先于 category_name）",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -111,7 +115,8 @@
             "in": "query",
             "description": "品牌ID（精确匹配，优先于 label_name）",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -127,7 +132,8 @@
             "in": "query",
             "description": "站点ID（1=DMM.com, 2=FANZA）",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -135,7 +141,8 @@
             "in": "query",
             "description": "发行年份（精确匹配，优先于 year_from/year_to）",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -143,7 +150,8 @@
             "in": "query",
             "description": "发行年份起始（含）",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -151,7 +159,8 @@
             "in": "query",
             "description": "发行年份结束（含）",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -159,7 +168,8 @@
             "in": "query",
             "description": "最小时长（分钟）",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -167,7 +177,8 @@
             "in": "query",
             "description": "最大时长（分钟）",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -202,7 +213,8 @@
             "description": "页码，从1开始",
             "schema": {
               "type": "integer",
-              "default": 1
+              "default": 1,
+              "minimum": 1
             }
           },
           {
@@ -212,13 +224,14 @@
             "schema": {
               "type": "integer",
               "default": 20,
-              "maximum": 100
+              "maximum": 100,
+              "minimum": 1
             }
           },
           {
             "name": "sort_by",
             "in": "query",
-            "description": "排序字段及方向，格式：field1:asc,field2:desc（release_date/content_id/dvd_id/title_en/title_ja/runtime_mins），默认ASC",
+            "description": "排序字段及方向，格式：field1:asc,field2:desc（release_date/content_id/dvd_id/title_en/title_ja/runtime_mins）。非法字段或方向返回 400；与 cursor 不兼容。",
             "schema": {
               "type": "string"
             }
@@ -226,7 +239,24 @@
           {
             "name": "random",
             "in": "query",
-            "description": "随机返回（random=1），与sort_by互斥",
+            "description": "随机返回（random=1）。必须至少提供一个过滤条件，且过滤结果不超过 5000 条；不可与 sort_by 或 cursor 同用。",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "include_total",
+            "in": "query",
+            "description": "是否返回 total_count/total_pages。设为 0/false 可跳过 COUNT(*)；此时 total_count 和 total_pages 返回 -1。",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "默认排序下的游标翻页令牌。仅支持 release_date DESC NULLS LAST, content_id DESC 默认排序；不可与 sort_by 或 random 同用。",
             "schema": {
               "type": "string"
             }
@@ -241,6 +271,37 @@
                   "$ref": "#/components/schemas/VideoListResponse"
                 }
               }
+            },
+            "headers": {
+              "X-Query-Warning": {
+                "description": "查询预算提示。可能包含 deep_pagination_use_cursor 或 short_text_search；不会改变响应体和状态码。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Query-Warning": {
+                "description": "查询预算提示。可能包含 deep_pagination_use_cursor 或 short_text_search；不会改变响应体和状态码。",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           }
         }
@@ -249,7 +310,7 @@
     "/api/v1/videos": {
       "get": {
         "summary": "视频列表",
-        "description": "获取视频分页列表",
+        "description": "获取视频分页列表。include_total=0 可跳过总数统计；cursor 可用于默认排序下的稳定游标翻页。",
         "operationId": "listVideos",
         "parameters": [
           {
@@ -257,7 +318,8 @@
             "in": "query",
             "schema": {
               "type": "integer",
-              "default": 1
+              "default": 1,
+              "minimum": 1
             }
           },
           {
@@ -266,7 +328,25 @@
             "schema": {
               "type": "integer",
               "default": 20,
-              "maximum": 100
+              "maximum": 100,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "include_total",
+            "in": "query",
+            "description": "是否返回 total_count/total_pages。设为 0/false 可跳过 COUNT(*)；此时 total_count 和 total_pages 返回 -1。",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "默认排序下的游标翻页令牌。仅支持 release_date DESC NULLS LAST, content_id DESC 默认排序；不可与 sort_by 或 random 同用。",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -277,6 +357,37 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VideoListResponse"
+                }
+              }
+            },
+            "headers": {
+              "X-Query-Warning": {
+                "description": "查询预算提示。可能包含 deep_pagination_use_cursor 或 short_text_search；不会改变响应体和状态码。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Query-Warning": {
+                "description": "查询预算提示。可能包含 deep_pagination_use_cursor 或 short_text_search；不会改变响应体和状态码。",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -769,6 +880,15 @@
               "default": 20,
               "maximum": 100
             }
+          },
+          {
+            "name": "cache",
+            "in": "query",
+            "description": "设为 0/false 时跳过低风险读缓存。",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
           }
         ],
         "responses": {
@@ -778,6 +898,19 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MakerListResponse"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache-Status": {
+                "description": "缓存状态：hit、miss 或 bypass。仅低风险读缓存接口返回。",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "hit",
+                    "miss",
+                    "bypass"
+                  ]
                 }
               }
             }
@@ -815,6 +948,15 @@
               "default": 20,
               "maximum": 100
             }
+          },
+          {
+            "name": "cache",
+            "in": "query",
+            "description": "设为 0/false 时跳过低风险读缓存。",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
           }
         ],
         "responses": {
@@ -824,6 +966,19 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LabelListResponse"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache-Status": {
+                "description": "缓存状态：hit、miss 或 bypass。仅低风险读缓存接口返回。",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "hit",
+                    "miss",
+                    "bypass"
+                  ]
                 }
               }
             }
@@ -861,6 +1016,15 @@
               "default": 20,
               "maximum": 100
             }
+          },
+          {
+            "name": "cache",
+            "in": "query",
+            "description": "设为 0/false 时跳过低风险读缓存。",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
           }
         ],
         "responses": {
@@ -870,6 +1034,19 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SeriesListResponse"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache-Status": {
+                "description": "缓存状态：hit、miss 或 bypass。仅低风险读缓存接口返回。",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "hit",
+                    "miss",
+                    "bypass"
+                  ]
                 }
               }
             }
@@ -907,6 +1084,15 @@
               "default": 20,
               "maximum": 100
             }
+          },
+          {
+            "name": "cache",
+            "in": "query",
+            "description": "设为 0/false 时跳过低风险读缓存。",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
           }
         ],
         "responses": {
@@ -916,6 +1102,19 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CategoryListResponse"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache-Status": {
+                "description": "缓存状态：hit、miss 或 bypass。仅低风险读缓存接口返回。",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "hit",
+                    "miss",
+                    "bypass"
+                  ]
                 }
               }
             }
@@ -940,9 +1139,33 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Cache-Status": {
+                "description": "缓存状态：hit、miss 或 bypass。仅低风险读缓存接口返回。",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "hit",
+                    "miss",
+                    "bypass"
+                  ]
+                }
+              }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "cache",
+            "in": "query",
+            "description": "设为 0/false 时跳过低风险读缓存。",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ]
       }
     },
     "/api/v1/directors": {
@@ -1095,6 +1318,103 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StatsResponse"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache-Status": {
+                "description": "缓存状态：hit、miss 或 bypass。仅低风险读缓存接口返回。",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "hit",
+                    "miss",
+                    "bypass"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "cache",
+            "in": "query",
+            "description": "设为 0/false 时跳过低风险读缓存。",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/status": {
+      "get": {
+        "summary": "API 状态",
+        "description": "获取 API 运行状态、数据库连接池快照、补全 worker 数量和补全来源摘要。该接口不会暴露数据库密码、代理地址或 admin token。",
+        "operationId": "getAPIStatus",
+        "responses": {
+          "200": {
+            "description": "服务可用；若补全来源降级，响应体 status 可能为 degraded",
+            "headers": {
+              "X-Request-ID": {
+                "description": "请求追踪 ID。客户端传入时会原样透传，否则由服务生成。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIStatusResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "请求追踪 ID。客户端传入时会原样透传，否则由服务生成。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "summary": "Prometheus 指标",
+        "description": "输出 Prometheus 文本格式指标，包含按 method、Gin 路由模板、status 聚合的请求次数/耗时，以及 PostgreSQL 连接池状态。",
+        "operationId": "metricsHandler",
+        "responses": {
+          "200": {
+            "description": "Prometheus text exposition format",
+            "headers": {
+              "X-Request-ID": {
+                "description": "请求追踪 ID。客户端传入时会原样透传，否则由服务生成。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "example": "# HELP javinfoapi_http_requests_total Total HTTP requests by route, method, and status.\n# TYPE javinfoapi_http_requests_total counter\njavinfoapi_http_requests_total{method=\"GET\",route=\"/api/v1/videos/:content_id\",status=\"200\"} 12\n# HELP javinfoapi_query_warnings_total Total query budget warnings by warning type.\n# TYPE javinfoapi_query_warnings_total counter\njavinfoapi_query_warnings_total{warning=\"deep_pagination_use_cursor\"} 3\n# HELP javinfoapi_cache_hits_total Total API response cache hits.\n# TYPE javinfoapi_cache_hits_total counter\njavinfoapi_cache_hits_total 42\n"
                 }
               }
             }
@@ -2578,10 +2898,16 @@
             "type": "integer"
           },
           "total_count": {
-            "type": "integer"
+            "type": "integer",
+            "description": "总记录数；include_total=0 时返回 -1。"
           },
           "total_pages": {
-            "type": "integer"
+            "type": "integer",
+            "description": "总页数；include_total=0 时返回 -1。"
+          },
+          "next_cursor": {
+            "type": "string",
+            "description": "默认排序下仍有下一页时返回；下一次请求传入 cursor 参数。"
           }
         }
       },
@@ -4214,6 +4540,168 @@
           "request",
           "response",
           "created_at"
+        ]
+      },
+      "APIStatusResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "degraded",
+              "unhealthy"
+            ]
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "db": {
+            "$ref": "#/components/schemas/APIStatusDB"
+          },
+          "supplement_workers": {
+            "$ref": "#/components/schemas/APIStatusSupplementWorker"
+          },
+          "sources": {
+            "$ref": "#/components/schemas/APIStatusSources"
+          }
+        },
+        "required": [
+          "status",
+          "generated_at",
+          "db",
+          "supplement_workers",
+          "sources"
+        ]
+      },
+      "APIStatusDB": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "unhealthy"
+            ]
+          },
+          "ping_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error": {
+            "type": "string"
+          },
+          "pool": {
+            "$ref": "#/components/schemas/APIStatusDBPool"
+          }
+        },
+        "required": [
+          "status",
+          "ping_ms"
+        ]
+      },
+      "APIStatusDBPool": {
+        "type": "object",
+        "properties": {
+          "acquired_conns": {
+            "type": "integer"
+          },
+          "idle_conns": {
+            "type": "integer"
+          },
+          "total_conns": {
+            "type": "integer"
+          },
+          "max_conns": {
+            "type": "integer"
+          },
+          "constructing_conns": {
+            "type": "integer"
+          },
+          "acquire_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "acquire_duration_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "canceled_acquire_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "empty_acquire_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "new_conns_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "max_lifetime_destroy_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "max_idle_destroy_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "acquired_conns",
+          "idle_conns",
+          "total_conns",
+          "max_conns",
+          "constructing_conns",
+          "acquire_count",
+          "acquire_duration_ms",
+          "canceled_acquire_count",
+          "empty_acquire_count",
+          "new_conns_count",
+          "max_lifetime_destroy_count",
+          "max_idle_destroy_count"
+        ]
+      },
+      "APIStatusSupplementWorker": {
+        "type": "object",
+        "properties": {
+          "worker_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "worker_count"
+        ]
+      },
+      "APIStatusSources": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "runtime_status_counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "budget_local_active": {
+            "type": "integer"
+          },
+          "budget_local_limit": {
+            "type": "integer"
+          },
+          "global_lock_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "total",
+          "runtime_status_counts",
+          "budget_local_active",
+          "budget_local_limit",
+          "global_lock_enabled"
         ]
       }
     },

@@ -35,39 +35,39 @@ type Video struct {
 
 // Actress represents an actress
 type Actress struct {
-	ID         int    `json:"id"`
+	ID         int     `json:"id"`
 	NameRomaji *string `json:"name_romaji,omitempty"`
 	NameKanji  *string `json:"name_kanji,omitempty"`
 	NameKana   *string `json:"name_kana,omitempty"`
 	ImageURL   *string `json:"image_url,omitempty"`
-	Ordinality *int   `json:"ordinality,omitempty"`
+	Ordinality *int    `json:"ordinality,omitempty"`
 }
 
 // Maker represents a maker
 type Maker struct {
-	ID     int    `json:"id"`
+	ID     int     `json:"id"`
 	NameEn *string `json:"name_en,omitempty"`
 	NameJa *string `json:"name_ja,omitempty"`
 }
 
 // Label represents a label
 type Label struct {
-	ID     int    `json:"id"`
+	ID     int     `json:"id"`
 	NameEn *string `json:"name_en,omitempty"`
 	NameJa *string `json:"name_ja,omitempty"`
 }
 
 // Series represents a series
 type Series struct {
-	ID     int    `json:"id"`
+	ID     int     `json:"id"`
 	NameEn *string `json:"name_en,omitempty"`
 	NameJa *string `json:"name_ja,omitempty"`
 }
 
 // Category represents a category
 type Category struct {
-	ID     int    `json:"id"`
-	NameEn string `json:"name_en"`
+	ID     int     `json:"id"`
+	NameEn string  `json:"name_en"`
 	NameJa *string `json:"name_ja,omitempty"`
 }
 
@@ -95,20 +95,20 @@ type Author struct {
 
 // CategoryWithCount represents a category with its video count
 type CategoryWithCount struct {
-	ID         int    `json:"id"`
-	NameEn     string `json:"name_en"`
+	ID         int     `json:"id"`
+	NameEn     string  `json:"name_en"`
 	NameJa     *string `json:"name_ja,omitempty"`
-	VideoCount int64  `json:"video_count"`
+	VideoCount int64   `json:"video_count"`
 }
 
 // ActressWithCount represents an actress with her video count
 type ActressWithCount struct {
-	ID         int    `json:"id"`
+	ID         int     `json:"id"`
 	NameRomaji *string `json:"name_romaji,omitempty"`
 	NameKanji  *string `json:"name_kanji,omitempty"`
 	NameKana   *string `json:"name_kana,omitempty"`
 	ImageURL   *string `json:"image_url,omitempty"`
-	MovieCount int64  `json:"movie_count"`
+	MovieCount int64   `json:"movie_count"`
 }
 
 // PaginatedResponse is a generic paginated response
@@ -118,6 +118,7 @@ type PaginatedResponse struct {
 	PageSize   int         `json:"page_size"`
 	TotalCount int         `json:"total_count"`
 	TotalPages int         `json:"total_pages"`
+	NextCursor string      `json:"next_cursor,omitempty"`
 }
 
 // Batch request structs

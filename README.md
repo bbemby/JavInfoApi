@@ -40,6 +40,18 @@ go build -o JavInfoApi .
 
 The API will be available at `http://localhost:8080`.
 
+Run a lightweight API smoke check against a local server:
+
+```bash
+BASE_URL=http://localhost:8080 ./scripts/perf_smoke.sh
+```
+
+Run the local verification checklist before release:
+
+```bash
+./scripts/verify.sh
+```
+
 ## API Endpoints
 
 ### Content Search
@@ -73,6 +85,8 @@ GET /api/v1/categories/stats  # Category statistics
 
 ```bash
 GET /api/v1/stats             # Database statistics
+GET /api/v1/status            # API, DB pool, and source runtime status
+GET /metrics                  # Prometheus-compatible process metrics
 GET /health                   # Health check
 ```
 
@@ -91,6 +105,11 @@ Configure via environment variables or `.env` file:
 | DB_MIN_CONN | 5 | Min connections |
 | SERVER_HOST | 0.0.0.0 | Listen address |
 | SERVER_PORT | 8080 | Listen port |
+| REQUEST_SLOW_LOG_MS | 500 | Slow request log threshold in milliseconds; set 0 to log every request |
+| ENABLE_PPROF | false | Enable `/debug/pprof`; protected by `SUPPLEMENT_ADMIN_TOKEN` when configured |
+| CACHE_TTL_SECONDS | 300 | TTL for low-risk API response cache; set 0 to disable |
+
+`/metrics` exposes Prometheus text metrics for HTTP request counts/durations, query budget warnings, cache hit/miss/entries, and PostgreSQL pool state. Low-risk read endpoints such as `/api/v1/stats`, `/api/v1/categories/stats`, and maker/label/series/category lists use a short TTL cache by default; pass `cache=0` to bypass it. When `ENABLE_PPROF=true`, `/debug/pprof` is registered for profiling; configure `SUPPLEMENT_ADMIN_TOKEN` before exposing it outside a trusted local network.
 
 ## Project Structure
 

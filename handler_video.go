@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -13,33 +14,52 @@ import (
 )
 
 func listVideos(c *gin.Context) {
-	page := getQueryInt(c, "page", 1)
-	pageSize := getQueryInt(c, "page_size", 20)
-	if pageSize > 100 {
-		pageSize = 100
+	page, pageSize, ok := parsePaginationParams(c, 20, 100)
+	if !ok {
+		return
 	}
-	if page < 1 {
-		page = 1
+	includeTotal, ok := parseIncludeTotal(c)
+	if !ok {
+		return
+	}
+	rawCursor := c.Query("cursor")
+	cursor, err := decodeVideoCursor(rawCursor)
+	if err != nil {
+		writeBadRequest(c, err.Error())
+		return
 	}
 	offset := (page - 1) * pageSize
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 	defer cancel()
 
-	var totalCount int
-	err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM derived_video").Scan(&totalCount)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
+	whereClause := "WHERE 1=1"
+	args := []interface{}{}
+	argIndex := 1
+	if cursor.ContentID != "" {
+		argIndex = appendVideoCursorFilter(&whereClause, &args, argIndex, cursor)
+	}
+	warnDeepPagination(c, page, pageSize, cursor.ContentID != "")
+
+	totalCount := -1
+	if includeTotal {
+		err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM derived_video").Scan(&totalCount)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
 	}
 
-	rows, err := pool.Query(ctx, `
+	queryLimit := pageSize + 1
+	args = append(args, queryLimit, offset)
+	rows, err := pool.Query(ctx, fmt.Sprintf(`
 		SELECT content_id, dvd_id, title_en, title_ja, runtime_mins, release_date,
 			   jacket_thumb_url, site_id, service_code
 		FROM derived_video
+		%s
 		ORDER BY release_date DESC NULLS LAST, content_id DESC
-		LIMIT $1 OFFSET $2
-	`, pageSize, offset)
+		LIMIT $%d OFFSET $%d
+	`, whereClause, argIndex, argIndex+1), args...)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -55,6 +75,12 @@ func listVideos(c *gin.Context) {
 		videos = append(videos, v)
 	}
 
+	nextCursor := ""
+	if len(videos) > pageSize {
+		nextCursor = encodeVideoCursor(videos[pageSize-1])
+		videos = videos[:pageSize]
+	}
+
 	for i := range videos {
 		enrichVideoLight(&videos[i])
 	}
@@ -64,7 +90,8 @@ func listVideos(c *gin.Context) {
 		Page:       page,
 		PageSize:   pageSize,
 		TotalCount: totalCount,
-		TotalPages: (totalCount + pageSize - 1) / pageSize,
+		TotalPages: calculateTotalPages(totalCount, pageSize),
+		NextCursor: nextCursor,
 	})
 }
 
@@ -133,47 +160,102 @@ func searchVideos(c *gin.Context) {
 	query := c.Query("q")
 	contentID := c.Query("content_id")
 	dvdID := c.Query("dvd_id")
-	makerID := getQueryInt(c, "maker_id", 0)
+	makerID, ok := parsePositiveQueryFilter(c, "maker_id")
+	if !ok {
+		return
+	}
 	makerName := c.Query("maker_name")
-	seriesID := getQueryInt(c, "series_id", 0)
+	seriesID, ok := parsePositiveQueryFilter(c, "series_id")
+	if !ok {
+		return
+	}
 	seriesName := c.Query("series_name")
-	actressID := getQueryInt(c, "actress_id", 0)
+	actressID, ok := parsePositiveQueryFilter(c, "actress_id")
+	if !ok {
+		return
+	}
 	actressName := c.Query("actress_name")
-	categoryID := getQueryInt(c, "category_id", 0)
+	categoryID, ok := parsePositiveQueryFilter(c, "category_id")
+	if !ok {
+		return
+	}
 	categoryName := c.Query("category_name")
-	labelID := getQueryInt(c, "label_id", 0)
+	labelID, ok := parsePositiveQueryFilter(c, "label_id")
+	if !ok {
+		return
+	}
 	labelName := c.Query("label_name")
-	siteID := getQueryInt(c, "site_id", 0)
-	year := getQueryInt(c, "year", 0)
-	yearFrom := getQueryInt(c, "year_from", 0)
-	yearTo := getQueryInt(c, "year_to", 0)
-	runtimeMin := getQueryInt(c, "runtime_min", 0)
-	runtimeMax := getQueryInt(c, "runtime_max", 0)
-	releaseDateFrom := c.Query("release_date_from")
-	releaseDateTo := c.Query("release_date_to")
+	siteID, ok := parsePositiveQueryFilter(c, "site_id")
+	if !ok {
+		return
+	}
+	_, yearFrom, yearTo, ok := parseYearFilters(c)
+	if !ok {
+		return
+	}
+	runtimeMin, ok := parsePositiveQueryFilter(c, "runtime_min")
+	if !ok {
+		return
+	}
+	runtimeMax, ok := parsePositiveQueryFilter(c, "runtime_max")
+	if !ok {
+		return
+	}
+	if runtimeMin > 0 && runtimeMax > 0 && runtimeMin > runtimeMax {
+		writeBadRequest(c, "runtime_min must be less than or equal to runtime_max")
+		return
+	}
+	releaseDateFrom, ok := parseDateQuery(c, "release_date_from")
+	if !ok {
+		return
+	}
+	releaseDateTo, ok := parseDateQuery(c, "release_date_to")
+	if !ok {
+		return
+	}
+	if releaseDateFrom != "" && releaseDateTo != "" && releaseDateFrom > releaseDateTo {
+		writeBadRequest(c, "release_date_from must be less than or equal to release_date_to")
+		return
+	}
 	serviceCode := c.Query("service_code")
-	page := getQueryInt(c, "page", 1)
-	pageSize := getQueryInt(c, "page_size", 20)
+	page, pageSize, ok := parsePaginationParams(c, 20, 100)
+	if !ok {
+		return
+	}
 	sortBy := c.Query("sort_by")
-	random := c.Query("random")
-
-	if pageSize > 100 {
-		pageSize = 100
+	orderClause, ok := parseSortClauseStrict(c, sortBy, "")
+	if !ok {
+		return
 	}
-	if page < 1 {
-		page = 1
+	random, ok := parseRandomQuery(c)
+	if !ok {
+		return
 	}
+	if random && strings.TrimSpace(sortBy) != "" {
+		writeBadRequest(c, "random cannot be used with sort_by")
+		return
+	}
+	includeTotal, ok := parseIncludeTotal(c)
+	if !ok {
+		return
+	}
+	rawCursor := c.Query("cursor")
+	cursor, err := decodeVideoCursor(rawCursor)
+	if err != nil {
+		writeBadRequest(c, err.Error())
+		return
+	}
+	if cursor.ContentID != "" && strings.TrimSpace(sortBy) != "" {
+		writeBadRequest(c, "cursor is only supported with the default sort order")
+		return
+	}
+	if cursor.ContentID != "" && random {
+		writeBadRequest(c, "cursor cannot be used with random")
+		return
+	}
+	warnDeepPagination(c, page, pageSize, cursor.ContentID != "")
+	warnSearchQueryBudget(c, query)
 	offset := (page - 1) * pageSize
-
-	// Validate date format
-	if releaseDateFrom != "" && !isValidDate(releaseDateFrom) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "release_date_from must be YYYY-MM-DD format"})
-		return
-	}
-	if releaseDateTo != "" && !isValidDate(releaseDateTo) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "release_date_to must be YYYY-MM-DD format"})
-		return
-	}
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 	defer cancel()
@@ -181,6 +263,7 @@ func searchVideos(c *gin.Context) {
 	whereClause := "WHERE 1=1"
 	args := []interface{}{}
 	argIndex := 1
+	hasFilter := false
 
 	// Full-text search
 	if query != "" {
@@ -189,6 +272,7 @@ func searchVideos(c *gin.Context) {
 		searchPattern := "%" + query + "%"
 		args = append(args, searchPattern, searchPattern, searchPattern, searchPattern)
 		argIndex += 4
+		hasFilter = true
 	}
 
 	// Exact match filters
@@ -196,110 +280,126 @@ func searchVideos(c *gin.Context) {
 		whereClause += fmt.Sprintf(" AND content_id = $%d", argIndex)
 		args = append(args, contentID)
 		argIndex++
+		hasFilter = true
 	}
 
 	if dvdID != "" {
-		// Normalize: uppercase for dvd_id match
-		normalizedDvdID := strings.ToUpper(dvdID)
-		// Try dvd_id ILIKE match first
-		whereClause += fmt.Sprintf(" AND (dvd_id ILIKE $%d", argIndex)
-		args = append(args, "%"+normalizedDvdID+"%")
-		argIndex++
-
-		// Fallback: extract prefix-number, lowercase as content_id
-		matches := dvdCodeRegex.FindStringSubmatch(dvdID)
-		if len(matches) >= 3 && matches[1] != "" && matches[2] != "" {
-			contentIDFallback := strings.ToLower(matches[1] + matches[2])
-			whereClause += fmt.Sprintf(" OR content_id = $%d)", argIndex)
-			args = append(args, contentIDFallback)
-			argIndex++
-		} else {
-			whereClause += ")"
+		trimmedDVDID := strings.TrimSpace(dvdID)
+		if trimmedDVDID == "" {
+			writeBadRequest(c, "dvd_id must not be blank")
+			return
 		}
+		dvdContentIDs, err := resolveDVDContentIDs(ctx, trimmedDVDID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		if len(dvdContentIDs) > 0 {
+			whereClause += fmt.Sprintf(" AND content_id = ANY($%d)", argIndex)
+			args = append(args, dvdContentIDs)
+		} else {
+			whereClause += fmt.Sprintf(" AND dvd_id ILIKE $%d", argIndex)
+			args = append(args, "%"+strings.ToUpper(trimmedDVDID)+"%")
+		}
+		argIndex++
+		hasFilter = true
 	}
 
 	// Name resolution filters (extracted to reduce duplication)
-	argIndex = applyNameFilter(ctx, "derived_maker", "maker_id", makerID, makerName,
+	var filterAdded bool
+	argIndex, filterAdded = applyNameFilter(ctx, "derived_maker", "maker_id", makerID, makerName,
 		[]string{"name_en", "name_ja"}, &whereClause, &args, argIndex)
+	hasFilter = hasFilter || filterAdded
 
-	argIndex = applyNameFilter(ctx, "derived_series", "series_id", seriesID, seriesName,
+	argIndex, filterAdded = applyNameFilter(ctx, "derived_series", "series_id", seriesID, seriesName,
 		[]string{"name_en", "name_ja"}, &whereClause, &args, argIndex)
+	hasFilter = hasFilter || filterAdded
 
-	argIndex = applyActressFilter(ctx, actressID, actressName, &whereClause, &args, argIndex)
+	argIndex, filterAdded = applyActressFilter(ctx, actressID, actressName, &whereClause, &args, argIndex)
+	hasFilter = hasFilter || filterAdded
 
-	argIndex = applyCategoryFilter(ctx, categoryID, categoryName, &whereClause, &args, argIndex)
+	argIndex, filterAdded = applyCategoryFilter(ctx, categoryID, categoryName, &whereClause, &args, argIndex)
+	hasFilter = hasFilter || filterAdded
 
-	argIndex = applyNameFilter(ctx, "derived_label", "label_id", labelID, labelName,
+	argIndex, filterAdded = applyNameFilter(ctx, "derived_label", "label_id", labelID, labelName,
 		[]string{"name_en", "name_ja"}, &whereClause, &args, argIndex)
+	hasFilter = hasFilter || filterAdded
 
 	// Direct filters
 	if siteID > 0 {
 		whereClause += fmt.Sprintf(" AND site_id = $%d", argIndex)
 		args = append(args, siteID)
 		argIndex++
+		hasFilter = true
 	}
 
-	if year > 0 {
-		whereClause += fmt.Sprintf(" AND EXTRACT(YEAR FROM release_date) = $%d", argIndex)
-		args = append(args, year)
-		argIndex++
-	}
-	if yearFrom > 0 {
-		whereClause += fmt.Sprintf(" AND EXTRACT(YEAR FROM release_date) >= $%d", argIndex)
-		args = append(args, yearFrom)
-		argIndex++
-	}
-	if yearTo > 0 {
-		whereClause += fmt.Sprintf(" AND EXTRACT(YEAR FROM release_date) <= $%d", argIndex)
-		args = append(args, yearTo)
-		argIndex++
+	if yearFrom > 0 || yearTo > 0 {
+		argIndex = appendYearDateRange(&whereClause, &args, argIndex, "release_date", yearFrom, yearTo)
+		hasFilter = true
 	}
 
 	if runtimeMin > 0 {
 		whereClause += fmt.Sprintf(" AND runtime_mins >= $%d", argIndex)
 		args = append(args, runtimeMin)
 		argIndex++
+		hasFilter = true
 	}
 	if runtimeMax > 0 {
 		whereClause += fmt.Sprintf(" AND runtime_mins <= $%d", argIndex)
 		args = append(args, runtimeMax)
 		argIndex++
+		hasFilter = true
 	}
 
 	if releaseDateFrom != "" {
-		whereClause += fmt.Sprintf(" AND release_date >= $%d", argIndex)
+		whereClause += fmt.Sprintf(" AND release_date >= $%d::date", argIndex)
 		args = append(args, releaseDateFrom)
 		argIndex++
+		hasFilter = true
 	}
 	if releaseDateTo != "" {
-		whereClause += fmt.Sprintf(" AND release_date <= $%d", argIndex)
+		whereClause += fmt.Sprintf(" AND release_date <= $%d::date", argIndex)
 		args = append(args, releaseDateTo)
 		argIndex++
+		hasFilter = true
 	}
 
 	if serviceCode != "" {
 		whereClause += fmt.Sprintf(" AND service_code = $%d", argIndex)
 		args = append(args, serviceCode)
 		argIndex++
+		hasFilter = true
 	}
 
-	// Count
-	var totalCount int
-	err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM derived_video "+whereClause, args...).Scan(&totalCount)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	if random && !hasFilter {
+		writeBadRequest(c, "random=1 requires at least one filter")
 		return
 	}
 
-	// Sort
-	var orderClause string
-	if random == "1" {
+	// Count
+	totalCount := -1
+	if includeTotal || random {
+		err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM derived_video "+whereClause, args...).Scan(&totalCount)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+	}
+	if random && totalCount > 5000 {
+		writeBadRequest(c, "random=1 is limited to filtered result sets of 5000 rows or fewer")
+		return
+	}
+
+	if cursor.ContentID != "" {
+		argIndex = appendVideoCursorFilter(&whereClause, &args, argIndex, cursor)
+	}
+
+	if random {
 		orderClause = "ORDER BY RANDOM()"
-	} else {
-		orderClause = parseSortClause(sortBy, "")
 	}
 
 	// Query
+	queryLimit := pageSize + 1
 	selectQuery := fmt.Sprintf(`
 		SELECT content_id, dvd_id, title_en, title_ja, runtime_mins, release_date,
 			   jacket_thumb_url, site_id, service_code
@@ -308,7 +408,7 @@ func searchVideos(c *gin.Context) {
 		%s
 		LIMIT $%d OFFSET $%d
 	`, whereClause, orderClause, argIndex, argIndex+1)
-	args = append(args, pageSize, offset)
+	args = append(args, queryLimit, offset)
 
 	rows, err := pool.Query(ctx, selectQuery, args...)
 	if err != nil {
@@ -326,6 +426,12 @@ func searchVideos(c *gin.Context) {
 		videos = append(videos, v)
 	}
 
+	nextCursor := ""
+	if len(videos) > pageSize {
+		nextCursor = encodeVideoCursor(videos[pageSize-1])
+		videos = videos[:pageSize]
+	}
+
 	for i := range videos {
 		enrichVideoLight(&videos[i])
 	}
@@ -335,85 +441,141 @@ func searchVideos(c *gin.Context) {
 		Page:       page,
 		PageSize:   pageSize,
 		TotalCount: totalCount,
-		TotalPages: (totalCount + pageSize - 1) / pageSize,
+		TotalPages: calculateTotalPages(totalCount, pageSize),
+		NextCursor: nextCursor,
 	})
 }
 
 // applyNameFilter resolves a *_name parameter to ID(s) and adds to WHERE clause.
 // Handles both direct ID match and name-based resolution.
 func applyNameFilter(ctx context.Context, table, idColumn string, directID int, name string,
-	searchCols []string, whereClause *string, args *[]interface{}, argIndex int) int {
+	searchCols []string, whereClause *string, args *[]interface{}, argIndex int) (int, bool) {
 
 	if directID > 0 {
 		*whereClause += fmt.Sprintf(" AND %s = $%d", idColumn, argIndex)
 		*args = append(*args, directID)
-		return argIndex + 1
+		return argIndex + 1, true
 	}
 
 	if name == "" {
-		return argIndex
+		return argIndex, false
 	}
 
 	ids, err := resolveIDs(ctx, table, name, searchCols...)
 	if err != nil || len(ids) == 0 {
-		return argIndex
+		return argIndex, false
 	}
 
 	clause := buildInClause("AND "+idColumn, ids, args, &argIndex)
 	*whereClause += clause
-	return argIndex
+	return argIndex, true
+}
+
+func resolveDVDContentIDs(ctx context.Context, dvdID string) ([]string, error) {
+	normalized := normalizeDVDIDForLookup(dvdID)
+	if normalized == "" {
+		return nil, nil
+	}
+
+	contentIDs := make([]string, 0, 8)
+	seen := make(map[string]bool)
+	rows, err := pool.Query(ctx, `
+		SELECT content_id
+		FROM derived_video
+		WHERE lower(replace(replace(replace(dvd_id, '-', ''), '_', ''), ' ', '')) = $1
+		LIMIT 100
+	`, normalized)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var contentID string
+		if err := rows.Scan(&contentID); err != nil {
+			return nil, err
+		}
+		if !seen[contentID] {
+			seen[contentID] = true
+			contentIDs = append(contentIDs, contentID)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	if fallback := contentIDFallbackFromDVDID(dvdID); fallback != "" && !seen[fallback] {
+		var exists bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM derived_video WHERE content_id = $1)`, fallback).Scan(&exists); err != nil {
+			return nil, err
+		}
+		if exists {
+			contentIDs = append(contentIDs, fallback)
+		}
+	}
+	return contentIDs, nil
 }
 
 // applyActressFilter resolves actress name/id to a subquery filter.
 func applyActressFilter(ctx context.Context, directID int, name string,
-	whereClause *string, args *[]interface{}, argIndex int) int {
+	whereClause *string, args *[]interface{}, argIndex int) (int, bool) {
 
 	if directID > 0 {
 		*whereClause += fmt.Sprintf(" AND content_id IN (SELECT content_id FROM derived_video_actress WHERE actress_id = $%d)", argIndex)
 		*args = append(*args, directID)
-		return argIndex + 1
+		return argIndex + 1, true
 	}
 
 	if name == "" {
-		return argIndex
+		return argIndex, false
 	}
 
 	ids, err := resolveIDs(ctx, "derived_actress", name, "name_romaji", "name_kanji", "name_kana")
 	if err != nil || len(ids) == 0 {
-		return argIndex
+		return argIndex, false
 	}
 
 	clause := buildInClause("AND content_id IN (SELECT content_id FROM derived_video_actress WHERE actress_id", ids, args, &argIndex)
 	*whereClause += clause + ")"
-	return argIndex
+	return argIndex, true
 }
 
 // applyCategoryFilter resolves category name/id to a subquery filter.
 func applyCategoryFilter(ctx context.Context, directID int, name string,
-	whereClause *string, args *[]interface{}, argIndex int) int {
+	whereClause *string, args *[]interface{}, argIndex int) (int, bool) {
 
 	if directID > 0 {
 		*whereClause += fmt.Sprintf(" AND content_id IN (SELECT content_id FROM derived_video_category WHERE category_id = $%d)", argIndex)
 		*args = append(*args, directID)
-		return argIndex + 1
+		return argIndex + 1, true
 	}
 
 	if name == "" {
-		return argIndex
+		return argIndex, false
 	}
 
 	ids, err := resolveIDs(ctx, "derived_category", name, "name_en", "name_ja")
 	if err != nil || len(ids) == 0 {
-		return argIndex
+		return argIndex, false
 	}
 
 	clause := buildInClause("AND content_id IN (SELECT content_id FROM derived_video_category WHERE category_id", ids, args, &argIndex)
 	*whereClause += clause + ")"
-	return argIndex
+	return argIndex, true
 }
 
 func loadRelatedData(ctx context.Context, video *Video) {
 	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var errs []string
+
+	recordErr := func(part string, err error) {
+		if err == nil {
+			return
+		}
+		mu.Lock()
+		errs = append(errs, part+": "+err.Error())
+		mu.Unlock()
+	}
 
 	if video.MakerID != nil && *video.MakerID > 0 {
 		wg.Add(1)
@@ -423,6 +585,8 @@ func loadRelatedData(ctx context.Context, video *Video) {
 			err := pool.QueryRow(ctx, "SELECT id, name_en, name_ja FROM derived_maker WHERE id = $1", video.MakerID).Scan(&m.ID, &m.NameEn, &m.NameJa)
 			if err == nil {
 				video.Maker = &m
+			} else if err != pgx.ErrNoRows {
+				recordErr("maker", err)
 			}
 		}()
 	}
@@ -435,6 +599,8 @@ func loadRelatedData(ctx context.Context, video *Video) {
 			err := pool.QueryRow(ctx, "SELECT id, name_en, name_ja FROM derived_label WHERE id = $1", video.LabelID).Scan(&l.ID, &l.NameEn, &l.NameJa)
 			if err == nil {
 				video.Label = &l
+			} else if err != pgx.ErrNoRows {
+				recordErr("label", err)
 			}
 		}()
 	}
@@ -447,6 +613,8 @@ func loadRelatedData(ctx context.Context, video *Video) {
 			err := pool.QueryRow(ctx, "SELECT id, name_en, name_ja FROM derived_series WHERE id = $1", video.SeriesID).Scan(&s.ID, &s.NameEn, &s.NameJa)
 			if err == nil {
 				video.Series = &s
+			} else if err != pgx.ErrNoRows {
+				recordErr("series", err)
 			}
 		}()
 	}
@@ -462,6 +630,7 @@ func loadRelatedData(ctx context.Context, video *Video) {
 			ORDER BY va.ordinality
 		`, video.ContentID)
 		if err != nil {
+			recordErr("actresses", err)
 			return
 		}
 		defer rows.Close()
@@ -485,6 +654,7 @@ func loadRelatedData(ctx context.Context, video *Video) {
 			ORDER BY c.name_en
 		`, video.ContentID)
 		if err != nil {
+			recordErr("categories", err)
 			return
 		}
 		defer rows.Close()
@@ -508,6 +678,7 @@ func loadRelatedData(ctx context.Context, video *Video) {
 			WHERE vd.content_id = $1
 		`, video.ContentID)
 		if err != nil {
+			recordErr("directors", err)
 			return
 		}
 		defer rows.Close()
@@ -532,6 +703,7 @@ func loadRelatedData(ctx context.Context, video *Video) {
 			ORDER BY va.ordinality
 		`, video.ContentID)
 		if err != nil {
+			recordErr("actors", err)
 			return
 		}
 		defer rows.Close()
@@ -555,6 +727,7 @@ func loadRelatedData(ctx context.Context, video *Video) {
 			WHERE va.content_id = $1
 		`, video.ContentID)
 		if err != nil {
+			recordErr("authors", err)
 			return
 		}
 		defer rows.Close()
@@ -568,6 +741,9 @@ func loadRelatedData(ctx context.Context, video *Video) {
 	}()
 
 	wg.Wait()
+	if len(errs) > 0 {
+		log.Printf("load related data for %s had errors: %s", video.ContentID, strings.Join(errs, "; "))
+	}
 
 	// Supplement missing actress names via Wikidata
 	if len(video.Actresses) > 0 {
@@ -611,9 +787,7 @@ func loadRelatedDataBatch(ctx context.Context, videos []Video) {
 		go func() {
 			defer wg.Done()
 			ids := mapKeys(makerIDs)
-			placeholders, args := makePlaceholders(ids)
-			rows, err := pool.Query(ctx,
-				fmt.Sprintf("SELECT id, name_en, name_ja FROM derived_maker WHERE id IN (%s)", placeholders), args...)
+			rows, err := pool.Query(ctx, "SELECT id, name_en, name_ja FROM derived_maker WHERE id = ANY($1)", ids)
 			if err != nil {
 				return
 			}
@@ -641,9 +815,7 @@ func loadRelatedDataBatch(ctx context.Context, videos []Video) {
 		go func() {
 			defer wg.Done()
 			ids := mapKeys(labelIDs)
-			placeholders, args := makePlaceholders(ids)
-			rows, err := pool.Query(ctx,
-				fmt.Sprintf("SELECT id, name_en, name_ja FROM derived_label WHERE id IN (%s)", placeholders), args...)
+			rows, err := pool.Query(ctx, "SELECT id, name_en, name_ja FROM derived_label WHERE id = ANY($1)", ids)
 			if err != nil {
 				return
 			}
@@ -671,9 +843,7 @@ func loadRelatedDataBatch(ctx context.Context, videos []Video) {
 		go func() {
 			defer wg.Done()
 			ids := mapKeys(seriesIDs)
-			placeholders, args := makePlaceholders(ids)
-			rows, err := pool.Query(ctx,
-				fmt.Sprintf("SELECT id, name_en, name_ja FROM derived_series WHERE id IN (%s)", placeholders), args...)
+			rows, err := pool.Query(ctx, "SELECT id, name_en, name_ja FROM derived_series WHERE id = ANY($1)", ids)
 			if err != nil {
 				return
 			}
@@ -699,14 +869,13 @@ func loadRelatedDataBatch(ctx context.Context, videos []Video) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		placeholders, args := makePlaceholdersStr(contentIDs)
-		rows, err := pool.Query(ctx, fmt.Sprintf(`
+		rows, err := pool.Query(ctx, `
 			SELECT va.content_id, a.id, a.name_romaji, a.name_kanji, a.name_kana, a.image_url, va.ordinality
 			FROM derived_actress a
 			JOIN derived_video_actress va ON a.id = va.actress_id
-			WHERE va.content_id IN (%s)
+			WHERE va.content_id = ANY($1)
 			ORDER BY va.content_id, va.ordinality
-		`, placeholders), args...)
+		`, contentIDs)
 		if err != nil {
 			return
 		}
@@ -726,14 +895,13 @@ func loadRelatedDataBatch(ctx context.Context, videos []Video) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		placeholders, args := makePlaceholdersStr(contentIDs)
-		rows, err := pool.Query(ctx, fmt.Sprintf(`
+		rows, err := pool.Query(ctx, `
 			SELECT vc.content_id, c.id, c.name_en, c.name_ja
 			FROM derived_category c
 			JOIN derived_video_category vc ON c.id = vc.category_id
-			WHERE vc.content_id IN (%s)
+			WHERE vc.content_id = ANY($1)
 			ORDER BY vc.content_id, c.name_en
-		`, placeholders), args...)
+		`, contentIDs)
 		if err != nil {
 			return
 		}
@@ -753,13 +921,12 @@ func loadRelatedDataBatch(ctx context.Context, videos []Video) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		placeholders, args := makePlaceholdersStr(contentIDs)
-		rows, err := pool.Query(ctx, fmt.Sprintf(`
+		rows, err := pool.Query(ctx, `
 			SELECT vd.content_id, d.id, d.name_romaji, d.name_kanji, d.name_kana
 			FROM derived_director d
 			JOIN derived_video_director vd ON d.id = vd.director_id
-			WHERE vd.content_id IN (%s)
-		`, placeholders), args...)
+			WHERE vd.content_id = ANY($1)
+		`, contentIDs)
 		if err != nil {
 			return
 		}
@@ -779,14 +946,13 @@ func loadRelatedDataBatch(ctx context.Context, videos []Video) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		placeholders, args := makePlaceholdersStr(contentIDs)
-		rows, err := pool.Query(ctx, fmt.Sprintf(`
+		rows, err := pool.Query(ctx, `
 			SELECT va.content_id, a.id, a.name_kanji, a.name_kana
 			FROM derived_actor a
 			JOIN derived_video_actor va ON a.id = va.actor_id
-			WHERE va.content_id IN (%s)
+			WHERE va.content_id = ANY($1)
 			ORDER BY va.content_id, va.ordinality
-		`, placeholders), args...)
+		`, contentIDs)
 		if err != nil {
 			return
 		}
@@ -806,13 +972,12 @@ func loadRelatedDataBatch(ctx context.Context, videos []Video) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		placeholders, args := makePlaceholdersStr(contentIDs)
-		rows, err := pool.Query(ctx, fmt.Sprintf(`
+		rows, err := pool.Query(ctx, `
 			SELECT va.content_id, a.id, a.name_kanji, a.name_kana
 			FROM derived_author a
 			JOIN derived_video_author va ON a.id = va.author_id
-			WHERE va.content_id IN (%s)
-		`, placeholders), args...)
+			WHERE va.content_id = ANY($1)
+		`, contentIDs)
 		if err != nil {
 			return
 		}
@@ -844,26 +1009,6 @@ func mapKeys(m map[int]bool) []int {
 		keys = append(keys, k)
 	}
 	return keys
-}
-
-func makePlaceholders(ids []int) (string, []interface{}) {
-	placeholders := make([]string, len(ids))
-	args := make([]interface{}, len(ids))
-	for i, id := range ids {
-		placeholders[i] = fmt.Sprintf("$%d", i+1)
-		args[i] = id
-	}
-	return strings.Join(placeholders, ","), args
-}
-
-func makePlaceholdersStr(ids []string) (string, []interface{}) {
-	placeholders := make([]string, len(ids))
-	args := make([]interface{}, len(ids))
-	for i, id := range ids {
-		placeholders[i] = fmt.Sprintf("$%d", i+1)
-		args[i] = id
-	}
-	return strings.Join(placeholders, ","), args
 }
 
 func isValidDate(s string) bool {

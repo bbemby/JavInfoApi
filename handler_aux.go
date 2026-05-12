@@ -12,8 +12,13 @@ import (
 // Generic list handler for simple entities (makers, labels, series, categories).
 // All follow the same pattern: optional q search, pagination, ORDER BY name_en.
 func listSimpleEntity(c *gin.Context, table string, searchCols []string, scanFn func(pgx.Rows) (interface{}, error)) {
-	listEntity(listEntityParams{
-		ctx:         c.Request.Context(),
+	data, status := listSimpleEntityData(c.Request.Context(), c, table, searchCols, scanFn)
+	c.JSON(status, data)
+}
+
+func listSimpleEntityData(ctx context.Context, c *gin.Context, table string, searchCols []string, scanFn func(pgx.Rows) (interface{}, error)) (interface{}, int) {
+	return listEntityData(listEntityParams{
+		ctx:         ctx,
 		c:           c,
 		table:       table,
 		searchCols:  searchCols,
@@ -25,34 +30,42 @@ func listSimpleEntity(c *gin.Context, table string, searchCols []string, scanFn 
 }
 
 func listMakers(c *gin.Context) {
-	listSimpleEntity(c, "derived_maker", []string{"name_en", "name_ja"}, func(rows pgx.Rows) (interface{}, error) {
-		var m Maker
-		err := rows.Scan(&m.ID, &m.NameEn, &m.NameJa)
-		return m, err
+	cacheJSON(c, "makers", func() (interface{}, int) {
+		return listSimpleEntityData(c.Request.Context(), c, "derived_maker", []string{"name_en", "name_ja"}, func(rows pgx.Rows) (interface{}, error) {
+			var m Maker
+			err := rows.Scan(&m.ID, &m.NameEn, &m.NameJa)
+			return m, err
+		})
 	})
 }
 
 func listLabels(c *gin.Context) {
-	listSimpleEntity(c, "derived_label", []string{"name_en", "name_ja"}, func(rows pgx.Rows) (interface{}, error) {
-		var l Label
-		err := rows.Scan(&l.ID, &l.NameEn, &l.NameJa)
-		return l, err
+	cacheJSON(c, "labels", func() (interface{}, int) {
+		return listSimpleEntityData(c.Request.Context(), c, "derived_label", []string{"name_en", "name_ja"}, func(rows pgx.Rows) (interface{}, error) {
+			var l Label
+			err := rows.Scan(&l.ID, &l.NameEn, &l.NameJa)
+			return l, err
+		})
 	})
 }
 
 func listSeries(c *gin.Context) {
-	listSimpleEntity(c, "derived_series", []string{"name_en", "name_ja"}, func(rows pgx.Rows) (interface{}, error) {
-		var s Series
-		err := rows.Scan(&s.ID, &s.NameEn, &s.NameJa)
-		return s, err
+	cacheJSON(c, "series", func() (interface{}, int) {
+		return listSimpleEntityData(c.Request.Context(), c, "derived_series", []string{"name_en", "name_ja"}, func(rows pgx.Rows) (interface{}, error) {
+			var s Series
+			err := rows.Scan(&s.ID, &s.NameEn, &s.NameJa)
+			return s, err
+		})
 	})
 }
 
 func listCategories(c *gin.Context) {
-	listSimpleEntity(c, "derived_category", []string{"name_en", "name_ja"}, func(rows pgx.Rows) (interface{}, error) {
-		var cat Category
-		err := rows.Scan(&cat.ID, &cat.NameEn, &cat.NameJa)
-		return cat, err
+	cacheJSON(c, "categories", func() (interface{}, int) {
+		return listSimpleEntityData(c.Request.Context(), c, "derived_category", []string{"name_en", "name_ja"}, func(rows pgx.Rows) (interface{}, error) {
+			var cat Category
+			err := rows.Scan(&cat.ID, &cat.NameEn, &cat.NameJa)
+			return cat, err
+		})
 	})
 }
 
@@ -108,7 +121,13 @@ func listAuthors(c *gin.Context) {
 }
 
 func getCategoryStats(c *gin.Context) {
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
+	cacheJSON(c, "category_stats", func() (interface{}, int) {
+		return getCategoryStatsData(c.Request.Context())
+	})
+}
+
+func getCategoryStatsData(ctx context.Context) (interface{}, int) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
 	rows, err := pool.Query(ctx, `
@@ -119,8 +138,7 @@ func getCategoryStats(c *gin.Context) {
 		ORDER BY video_count DESC, c.name_en
 	`)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
+		return gin.H{"error": err.Error()}, http.StatusInternalServerError
 	}
 	defer rows.Close()
 
@@ -131,11 +149,17 @@ func getCategoryStats(c *gin.Context) {
 			categories = append(categories, cat)
 		}
 	}
-	c.JSON(http.StatusOK, categories)
+	return categories, http.StatusOK
 }
 
 func getStats(c *gin.Context) {
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
+	cacheJSON(c, "stats", func() (interface{}, int) {
+		return getStatsData(c.Request.Context())
+	})
+}
+
+func getStatsData(ctx context.Context) (interface{}, int) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
 	var videoCount, actressCount, makerCount, seriesCount, labelCount int
@@ -188,11 +212,11 @@ func getStats(c *gin.Context) {
 		}
 	}
 
-	c.JSON(http.StatusOK, gin.H{
+	return gin.H{
 		"videos":    videoCount,
 		"actresses": actressCount,
 		"makers":    makerCount,
 		"series":    seriesCount,
 		"labels":    labelCount,
-	})
+	}, http.StatusOK
 }

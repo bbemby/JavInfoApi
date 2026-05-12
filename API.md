@@ -31,7 +31,7 @@
 | 数据格式 | JSON |
 | 请求方法 | GET / POST |
 | 字符编码 | UTF-8 |
-| CORS | 支持（Access-Control-Allow-Origin: *） |
+| CORS | 支持（Access-Control-Allow-Origin: *，暴露 X-Request-ID、X-Query-Warning、X-Cache-Status） |
 | Graceful Shutdown | 支持（SIGINT/SIGTERM 优雅关闭） |
 
 ### 数据库规模
@@ -201,6 +201,8 @@ JavInfoApi can optionally use a multi-source supplement layer. r18.dev `derived_
 |------|------|--------|--------|------|
 | page | int | 1 | - | 页码，从1开始 |
 | page_size | int | 20 | 100 | 每页数量 |
+| include_total | bool | true | - | 设为 `0`/`false` 时跳过 `COUNT(*)`，`total_count` 和 `total_pages` 返回 `-1` |
+| cursor | string | - | - | `/api/v1/videos` 和 `/api/v1/videos/search` 支持的游标翻页参数，仅默认排序可用 |
 
 ### 通用响应格式
 
@@ -210,9 +212,20 @@ JavInfoApi can optionally use a multi-source supplement layer. r18.dev `derived_
   "page": 1,
   "page_size": 20,
   "total_count": 12345,
-  "total_pages": 618
+  "total_pages": 618,
+  "next_cursor": "eyJyZWxlYXNlX2RhdGUiOiIyMDIzLTAxLTAxIiwiY29udGVudF9pZCI6ImFiYzEyMyJ9"
 }
 ```
+
+`next_cursor` 在默认排序下仍有下一页时返回。未请求 `include_total=0` 时，旧客户端看到的分页字段保持不变。
+
+当 `page/page_size` 对应 offset 超过 5000 且未使用 cursor 时，响应头会包含：
+
+```http
+X-Query-Warning: deep_pagination_use_cursor
+```
+
+当文本搜索 `q` 过短时，响应头会包含 `short_text_search`。这些 warning 不改变响应体和状态码，用于提示客户端逐步迁移到更稳定的查询方式。
 
 ### 错误响应
 
@@ -221,6 +234,28 @@ JavInfoApi can optionally use a multi-source supplement layer. r18.dev `derived_
   "error": "video not found"
 }
 ```
+
+### 请求追踪
+
+服务会为每个请求返回 `X-Request-ID` 响应头。客户端也可以传入同名请求头，服务会原样透传，便于把 API 日志、代理日志和客户端请求串起来。默认只记录慢请求和 5xx 请求日志，阈值由 `REQUEST_SLOW_LOG_MS` 控制；日志里的 token、password、proxy_url 等 query 参数会被脱敏。
+
+`/metrics` 会输出 Prometheus 文本格式指标，包含按 method、Gin 路由模板、status 聚合的请求次数/耗时，以及 PostgreSQL 连接池状态。指标标签使用路由模板（例如 `/api/v1/videos/:content_id`），避免把具体番号或 ID 写入高基数标签。
+
+慢请求日志使用 query fingerprint，不记录真实搜索词、番号、女优名、cursor、token 或代理 URL。例如 `dvd_id=*`、`q=*`、`include_total=false`、`page=300`。
+
+`/debug/pprof` 默认关闭。设置 `ENABLE_PPROF=true` 后才会注册，并复用 `SUPPLEMENT_ADMIN_TOKEN` 鉴权；如果未配置 token，只建议在本机或可信内网短时间开启。
+
+### 低风险读缓存
+
+以下接口默认使用短 TTL 响应缓存：
+
+| 接口 | 默认 TTL |
+|------|----------|
+| `/api/v1/stats` | `CACHE_TTL_SECONDS` |
+| `/api/v1/categories/stats` | `CACHE_TTL_SECONDS` |
+| `/api/v1/makers`、`/api/v1/labels`、`/api/v1/series`、`/api/v1/categories` | `CACHE_TTL_SECONDS` |
+
+响应头 `X-Cache-Status` 会返回 `hit`、`miss` 或 `bypass`。请求加 `cache=0` 可跳过缓存；错误响应不会写入缓存。默认 TTL 为 300 秒，设为 0 可关闭缓存。
 
 HTTP状态码：
 - `200` - 成功
@@ -270,8 +305,10 @@ HTTP状态码：
 | service_code | string | 否 | 服务代码筛选（digital/mono/rental/ebook），空值不过滤 | `service_code=digital` |
 | page | int | 否 | 页码 | `page=1` |
 | page_size | int | 否 | 每页数量 | `page_size=20` |
+| include_total | bool | 否 | 是否返回总数；设为 `0` 可跳过 COUNT | `include_total=0` |
+| cursor | string | 否 | 默认排序下的游标翻页令牌 | `cursor=...` |
 | sort_by | string | 否 | 排序字段及方向，格式：field:dir，多字段用逗号分隔 | `sort_by=release_date:asc` 或 `sort_by=release_date:desc,title_en:asc` |
-| random | string | 否 | 随机返回（random=1），与 sort_by 互斥 | `random=1` |
+| random | string | 否 | 随机返回（random=1）；必须带过滤条件，且过滤结果不超过 5000 条 | `random=1` |
 
 **说明**:
 - `dvd_id` 搜索时会自动去除横杠和转换为小写，支持 `ABC-123`、`ABC123`、`abc123` 等格式
@@ -280,11 +317,15 @@ HTTP状态码：
 - `*_id` 和 `*_name` 同时存在时，优先使用 `*_id`
 - `year` 与 `year_from`/`year_to` 同时存在时，优先使用 `year`
 - `release_date_from`/`release_date_to` 必须为 `YYYY-MM-DD` 格式，否则返回 400
+- 分页、年份、ID、时长、布尔参数非法时返回 400，不再静默使用默认值
 - 多个条件同时使用时为 AND 关系
 - `sort_by` 格式：`字段:方向`，多字段用逗号分隔，如 `release_date:asc,title_en:desc`
 - 支持字段：release_date、content_id、dvd_id、title_en、title_ja、runtime_mins
 - 方向默认 ASC（升序），可指定 `asc` 或 `desc`
-- `random` 与 `sort_by` 互斥，启用时忽略 `sort_by`
+- `cursor` 仅支持默认排序，不可与自定义 `sort_by` 或 `random` 同用
+- `random` 不可与 `sort_by` 同用
+- `include_total=0` 会让 `total_count` 和 `total_pages` 返回 `-1`，适合深分页或高频客户端
+- `random=1` 必须至少提供一个过滤条件，且过滤结果不超过 5000 条，避免全表随机排序
 - 默认按 release_date 降序排序
 
 **示例**:
@@ -314,7 +355,13 @@ curl "http://localhost:8080/api/v1/videos/search?sort_by=release_date:asc"
 curl "http://localhost:8080/api/v1/videos/search?sort_by=release_date:desc,title_en:asc"
 
 # 随机返回
-curl "http://localhost:8080/api/v1/videos/search?random=1&page_size=10"
+curl "http://localhost:8080/api/v1/videos/search?maker_id=1001&random=1&page_size=10"
+
+# 跳过总数统计
+curl "http://localhost:8080/api/v1/videos/search?actress_id=12345&include_total=0&page_size=50"
+
+# 游标翻页（使用上一页返回的 next_cursor）
+curl "http://localhost:8080/api/v1/videos/search?actress_id=12345&cursor=..."
 
 # 组合搜索
 curl "http://localhost:8080/api/v1/videos/search?maker_name=SOD&category_name=Amateur&page=1"
@@ -349,14 +396,19 @@ curl "http://localhost:8080/api/v1/videos/search?release_date_from=2023-01-01&re
 |------|------|------|------|------|
 | page | int | 否 | 页码 | `page=2` |
 | page_size | int | 否 | 每页数量 | `page_size=50` |
+| include_total | bool | 否 | 是否返回总数；设为 `0` 可跳过 COUNT | `include_total=0` |
+| cursor | string | 否 | 默认排序下的游标翻页令牌 | `cursor=...` |
 
 **说明**:
-- 结果按 release_date 降序排序
+- 结果按 `release_date DESC NULLS LAST, content_id DESC` 排序
+- 默认排序下仍有下一页时会返回 `next_cursor`；下一页请求继续传入该值
+- `include_total=0` 时跳过总数统计，`total_count` 和 `total_pages` 返回 `-1`
 - 返回数据不包含关联数据（maker、actresses等）
 
 **示例**:
 ```bash
 curl "http://localhost:8080/api/v1/videos?page=1&page_size=20"
+curl "http://localhost:8080/api/v1/videos?include_total=0&cursor=..."
 ```
 
 ---
@@ -1590,7 +1642,63 @@ curl "http://localhost:8080/api/v1/stats"
 
 ---
 
-#### 20. 健康检查
+#### 20. API 状态
+
+**接口**: `GET /api/v1/status`
+
+**描述**: 获取 API 运行状态、数据库连接池快照、补全 worker 数量和补全来源摘要。该接口不需要管理 token，也不会返回数据库密码、代理地址或 admin token。
+
+**参数**: 无
+
+**示例**:
+```bash
+curl "http://localhost:8080/api/v1/status"
+```
+
+**响应**:
+```json
+{
+  "status": "healthy",
+  "generated_at": "2026-05-12T10:00:00Z",
+  "db": {
+    "status": "healthy",
+    "ping_ms": 2,
+    "pool": {
+      "acquired_conns": 1,
+      "idle_conns": 4,
+      "total_conns": 5,
+      "max_conns": 20,
+      "constructing_conns": 0,
+      "acquire_count": 128,
+      "acquire_duration_ms": 35,
+      "canceled_acquire_count": 0,
+      "empty_acquire_count": 0,
+      "new_conns_count": 5,
+      "max_lifetime_destroy_count": 0,
+      "max_idle_destroy_count": 0
+    }
+  },
+  "supplement_workers": {
+    "worker_count": 2
+  },
+  "sources": {
+    "total": 5,
+    "runtime_status_counts": {
+      "healthy": 4,
+      "unknown": 1
+    },
+    "budget_local_active": 0,
+    "budget_local_limit": 5,
+    "global_lock_enabled": true
+  }
+}
+```
+
+数据库不可用时返回 `503`，响应体 `status` 为 `unhealthy`；补全来源出现 `degraded`、`cooling_down` 或 `paused` 时整体状态为 `degraded`。
+
+---
+
+#### 21. 健康检查
 
 **接口**: `GET /health`
 
@@ -1608,6 +1716,54 @@ curl "http://localhost:8080/health"
 {
   "status": "healthy"
 }
+```
+
+---
+
+#### 22. Prometheus 指标
+
+**接口**: `GET /metrics`
+
+**描述**: 输出 Prometheus 文本格式指标，用于请求量、请求耗时和数据库连接池状态观测。
+
+**参数**: 无
+
+**示例**:
+```bash
+curl "http://localhost:8080/metrics"
+```
+
+**响应片段**:
+```text
+# HELP javinfoapi_http_requests_total Total HTTP requests by route, method, and status.
+# TYPE javinfoapi_http_requests_total counter
+javinfoapi_http_requests_total{method="GET",route="/api/v1/videos/:content_id",status="200"} 12
+
+# HELP javinfoapi_query_warnings_total Total query budget warnings by warning type.
+# TYPE javinfoapi_query_warnings_total counter
+javinfoapi_query_warnings_total{warning="deep_pagination_use_cursor"} 3
+
+# HELP javinfoapi_cache_hits_total Total API response cache hits.
+# TYPE javinfoapi_cache_hits_total counter
+javinfoapi_cache_hits_total 42
+
+# HELP javinfoapi_db_pool_total_conns Total PostgreSQL connections currently in the pool.
+# TYPE javinfoapi_db_pool_total_conns gauge
+javinfoapi_db_pool_total_conns 5
+```
+
+---
+
+#### 23. pprof 诊断
+
+**接口**: `GET /debug/pprof/`
+
+**描述**: Go pprof 诊断入口。默认不注册；设置 `ENABLE_PPROF=true` 后启用。若设置了 `SUPPLEMENT_ADMIN_TOKEN`，请求必须带 `Authorization: Bearer <token>` 或 `X-Supplement-Admin-Token: <token>`。
+
+**示例**:
+```bash
+curl -H "X-Supplement-Admin-Token: $SUPPLEMENT_ADMIN_TOKEN" \
+  "http://localhost:8080/debug/pprof/profile?seconds=30" > cpu.pprof
 ```
 
 ---
@@ -1884,5 +2040,28 @@ API 会自动对英文文本进行以下处理：
 | DB_MIN_CONN | 5 | 最小连接数 |
 | SERVER_HOST | 0.0.0.0 | 服务监听地址 |
 | SERVER_PORT | 8080 | 服务监听端口 |
+| REQUEST_SLOW_LOG_MS | 500 | 慢请求日志阈值（毫秒）；设为 0 时记录所有请求 |
+| ENABLE_PPROF | false | 是否注册 `/debug/pprof` 诊断接口；建议同时配置 `SUPPLEMENT_ADMIN_TOKEN` |
+| CACHE_TTL_SECONDS | 300 | 低风险读接口响应缓存 TTL；设为 0 时关闭缓存 |
+
+---
+
+## 性能 Smoke 检查
+
+本仓库提供轻量 curl smoke 脚本，用于本地服务启动后快速确认核心接口耗时和状态码：
+
+```bash
+BASE_URL=http://localhost:8080 ./scripts/perf_smoke.sh
+```
+
+默认覆盖 `/health`、`/api/v1/status`、视频列表、DVD 查询、女优过滤和分类过滤。可通过 `DVD_ID`、`ACTRESS_ID`、`CATEGORY_ID`、`PAGE_SIZE` 环境变量替换样本。
+
+发布前可运行统一验证脚本：
+
+```bash
+./scripts/verify.sh
+```
+
+它会执行 `go test ./...`、校验 `openapi.json`、运行 `git diff --check`。如果本地服务已启动，可设置 `RUN_PERF_SMOKE=1` 同时执行 smoke 检查。
 
 ---
