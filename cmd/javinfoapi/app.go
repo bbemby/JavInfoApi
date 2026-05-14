@@ -14,6 +14,7 @@ type application struct {
 	pool                  *pgxpool.Pool
 	supplementRepo        *supplementRepository
 	stopSupplementWorkers context.CancelFunc
+	supplementWorkers     *supplementJobWorkerGroup
 	server                *http.Server
 }
 
@@ -54,7 +55,7 @@ func (a *application) initSupplementRuntime(ctx context.Context) error {
 	}
 	workerCtx, stopSupplementWorkers := context.WithCancel(context.Background())
 	a.stopSupplementWorkers = stopSupplementWorkers
-	startSupplementJobWorkers(workerCtx, a.supplementRepo, supplementJobWorkerCount)
+	a.supplementWorkers = startSupplementJobWorkers(workerCtx, a.supplementRepo, supplementJobWorkerCount)
 	return nil
 }
 
@@ -73,6 +74,10 @@ func (a *application) Shutdown(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (a *application) WaitForSupplementWorkers(ctx context.Context) bool {
+	return a.supplementWorkers.WaitContext(ctx)
 }
 
 func (a *application) Close() {

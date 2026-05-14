@@ -1,6 +1,16 @@
 package main
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
+
+func TestApplicationWaitForSupplementWorkersNilSafe(t *testing.T) {
+	app := &application{}
+	if !app.WaitForSupplementWorkers(context.Background()) {
+		t.Fatal("nil worker group should be considered stopped")
+	}
+}
 
 func TestApplicationServerAddressUsesConfig(t *testing.T) {
 	cfg := Config{ServerHost: "127.0.0.1", ServerPort: "18080"}

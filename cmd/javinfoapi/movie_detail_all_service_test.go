@@ -192,6 +192,26 @@ func TestMovieDetailAllServiceSkipsLowConfidenceSearchCandidate(t *testing.T) {
 	}
 }
 
+func TestMovieDetailAllServiceReturnsCanceledWhenParentContextCancelsAllProviders(t *testing.T) {
+	slowProvider := &blockingDetailProvider{source: javlibrarySourceName}
+	service := NewMovieDetailAllService(
+		&fakeMovieDetailStore{},
+		[]DetailProvider{slowProvider},
+		nil,
+	)
+	service.providerTimeout = 0
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	result, err := service.EnrichMovie(ctx, "UMD-1010")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("EnrichMovie error = %v, want context.Canceled", err)
+	}
+	if result == nil || result.ProviderStatus[javlibrarySourceName] != "canceled" {
+		t.Fatalf("result = %+v, want canceled provider status", result)
+	}
+}
+
 func TestMovieDetailSearchKeywordMapsFANZACIDToDisplayNumber(t *testing.T) {
 	if got := movieDetailSearchKeyword("125umd1010"); got != "UMD-1010" {
 		t.Fatalf("movieDetailSearchKeyword = %q, want UMD-1010", got)

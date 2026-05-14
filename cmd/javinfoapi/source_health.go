@@ -304,6 +304,9 @@ func classifySupplementSourceError(err error) string {
 	if isSourceBudgetWaitError(err) {
 		return "budget_wait"
 	}
+	if errors.Is(err, context.Canceled) {
+		return "canceled"
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "timeout"
 	}
@@ -345,10 +348,13 @@ func isCoolingDownSourceError(err error) bool {
 }
 
 func shouldRecordSupplementSourceFailure(err error) bool {
-	return err != nil && !isCoolingDownSourceError(err) && !isSourceBudgetWaitError(err)
+	return err != nil && !isCoolingDownSourceError(err) && !isSourceBudgetWaitError(err) && !isContextCancellationError(err)
 }
 
 func isRetryableSupplementJobError(err error) bool {
+	if isContextCancellationError(err) {
+		return false
+	}
 	var partialErr *partialMovieDetailRetryError
 	if errors.As(err, &partialErr) {
 		return true
@@ -359,6 +365,10 @@ func isRetryableSupplementJobError(err error) bool {
 	default:
 		return false
 	}
+}
+
+func isContextCancellationError(err error) bool {
+	return errors.Is(err, context.Canceled)
 }
 
 func supplementJobRetryDelay(err error) time.Duration {

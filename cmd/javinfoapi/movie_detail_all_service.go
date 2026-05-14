@@ -148,6 +148,8 @@ func (s *MovieDetailAllService) EnrichMovie(ctx context.Context, sourceMovieID s
 		if taskResult.err != nil {
 			if isCoolingDownSourceError(taskResult.err) {
 				summary.ProviderStatus[taskResult.source] = "cooling_down"
+			} else if isContextCancellationError(taskResult.err) {
+				summary.ProviderStatus[taskResult.source] = "canceled"
 			} else if isSourceBudgetWaitError(taskResult.err) {
 				summary.ProviderStatus[taskResult.source] = "deferred"
 				hasRetryableError = true
@@ -192,6 +194,9 @@ func (s *MovieDetailAllService) EnrichMovie(ctx context.Context, sourceMovieID s
 		return summary, &partialMovieDetailRetryError{message: "partial retryable detail failures: " + formatSourceErrors(errorsBySource)}
 	}
 	if len(summary.Details) == 0 {
+		if allErrorsAreContextCancellation(errorsBySource) {
+			return summary, context.Canceled
+		}
 		return summary, fmt.Errorf("all detail sources failed: %s", formatSourceErrors(errorsBySource))
 	}
 	return summary, nil
@@ -230,6 +235,18 @@ func (s *MovieDetailAllService) movieDetailTasks(sourceMovieID string) []movieDe
 		})
 	}
 	return tasks
+}
+
+func allErrorsAreContextCancellation(errorsBySource map[string]string) bool {
+	if len(errorsBySource) == 0 {
+		return false
+	}
+	for _, message := range errorsBySource {
+		if !strings.Contains(strings.ToLower(message), context.Canceled.Error()) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *MovieDetailAllService) enrichMovieFromSearchCandidate(ctx context.Context, searchProvider SearchProvider, detailProvider DetailProvider, sourceMovieID string) (*MovieDetailResult, error) {
