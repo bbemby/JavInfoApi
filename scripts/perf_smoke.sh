@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-http://localhost:8080}"
+BASE_URL="${BASE_URL:-http://localhost:18080}"
 PAGE_SIZE="${PAGE_SIZE:-20}"
 DVD_ID="${DVD_ID:-ABC-123}"
 ACTRESS_ID="${ACTRESS_ID:-1}"
@@ -14,6 +14,7 @@ declare -a REQUESTS=(
   "dvd_lookup_no_total|/api/v1/videos/search?dvd_id=${DVD_ID}&include_total=0&page_size=${PAGE_SIZE}"
   "actress_filter_no_total|/api/v1/videos/search?actress_id=${ACTRESS_ID}&include_total=0&page_size=${PAGE_SIZE}"
   "category_filter_no_total|/api/v1/videos/search?category_id=${CATEGORY_ID}&include_total=0&page_size=${PAGE_SIZE}"
+  "supplement_movies_no_total|/api/v1/supplement/movies?include_total=0&page_size=${PAGE_SIZE}"
 )
 
 printf 'base_url=%s\n' "$BASE_URL"

@@ -17,8 +17,8 @@
 Thumbs.db
 
 # Build
-javinfoapi
-JavInfoApi
+/javinfoapi
+/JavInfoApi
 
 # Runtime logs
 *.log
