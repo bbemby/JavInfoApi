@@ -1047,15 +1047,15 @@ Wait 2 seconds, then test:
 
 ```bash
 # Test video detail with enrichment
-curl -s http://localhost:8080/api/v1/videos/47jf00345dod | python3 -m json.tool | head -40
+curl -s http://localhost:18080/api/v1/videos/47jf00345dod | python3 -m json.tool | head -40
 
 # Test search with dvd_code
-curl -s "http://localhost:8080/api/v1/videos/search?dvd_id=SSNI-123" | python3 -m json.tool | head -20
+curl -s "http://localhost:18080/api/v1/videos/search?dvd_id=SSNI-123" | python3 -m json.tool | head -20
 
 # Test new endpoints
-curl -s "http://localhost:8080/api/v1/directors?page_size=3" | python3 -m json.tool
-curl -s "http://localhost:8080/api/v1/actors?page_size=3" | python3 -m json.tool
-curl -s "http://localhost:8080/api/v1/authors?page_size=3" | python3 -m json.tool
+curl -s "http://localhost:18080/api/v1/directors?page_size=3" | python3 -m json.tool
+curl -s "http://localhost:18080/api/v1/actors?page_size=3" | python3 -m json.tool
+curl -s "http://localhost:18080/api/v1/authors?page_size=3" | python3 -m json.tool
 ```
 
 - [ ] **Step 3: Stop server**

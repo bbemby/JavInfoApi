@@ -441,14 +441,14 @@ kill <pid>
 go run .
 ```
 
-Expected: server starts on `0.0.0.0:8080`.
+Expected: server starts on `0.0.0.0:18080`.
 
 - [ ] **Step 3: Reapply proxy**
 
 Run:
 
 ```bash
-curl -s -X PATCH http://localhost:8080/api/v1/config \
+curl -s -X PATCH http://localhost:18080/api/v1/config \
   -H 'Content-Type: application/json' \
   --data '{"proxy_url":"http://127.0.0.1:1082"}'
 ```
@@ -460,7 +460,7 @@ Expected: `{"proxy_url":"http://127.0.0.1:1082","success":true}`.
 Run:
 
 ```bash
-curl -s -X POST 'http://localhost:8080/api/v1/supplement/movies/detail/jobs?source=fanza&source_movie_id=125umd1010'
+curl -s -X POST 'http://localhost:18080/api/v1/supplement/movies/detail/jobs?source=fanza&source_movie_id=125umd1010'
 ```
 
 Expected: returns a job id or a provider/network error recorded in the job, not `unsupported detail source`.

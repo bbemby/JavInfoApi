@@ -1864,14 +1864,14 @@ Run:
 go run .
 ```
 
-Expected: server logs `Server starting on 0.0.0.0:8080`.
+Expected: server logs `Server starting on 0.0.0.0:18080`.
 
 - [ ] **Step 7: In a second terminal, smoke test health**
 
 Run:
 
 ```bash
-curl -s http://localhost:8080/health
+curl -s http://localhost:18080/health
 ```
 
 Expected:
@@ -1885,7 +1885,7 @@ Expected:
 Replace `12345` with a real `derived_actress.id` for the actor being validated:
 
 ```bash
-curl -s -X POST 'http://localhost:8080/api/v1/supplement/actresses/12345/filmography?source=avbase'
+curl -s -X POST 'http://localhost:18080/api/v1/supplement/actresses/12345/filmography?source=avbase'
 ```
 
 Expected response shape:
@@ -1911,7 +1911,7 @@ Counts will vary by actress and current database content. The required success c
 Use the same actress ID:
 
 ```bash
-curl -s 'http://localhost:8080/api/v1/actresses/12345/videos?include_supplement=1&page=1&page_size=20'
+curl -s 'http://localhost:18080/api/v1/actresses/12345/videos?include_supplement=1&page=1&page_size=20'
 ```
 
 Expected response shape:

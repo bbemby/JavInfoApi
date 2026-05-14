@@ -455,14 +455,14 @@ kill <pid>
 go run .
 ```
 
-Expected: server logs `Server starting on 0.0.0.0:8080`.
+Expected: server logs `Server starting on 0.0.0.0:18080`.
 
 - [x] **Step 3: Reapply proxy**
 
 Run:
 
 ```bash
-curl -sS -X PATCH 'http://localhost:8080/api/v1/config' \
+curl -sS -X PATCH 'http://localhost:18080/api/v1/config' \
   -H 'Content-Type: application/json' \
   --data '{"proxy_url":"http://127.0.0.1:1082"}'
 ```
@@ -474,8 +474,8 @@ Expected: `{"proxy_url":"http://127.0.0.1:1082","success":true}`.
 Run:
 
 ```bash
-curl -sS -X POST 'http://localhost:8080/api/v1/supplement/movies/detail/jobs?source=all&source_movie_id=UMD-1010'
-curl -sS -X POST 'http://localhost:8080/api/v1/supplement/movies/detail/jobs?source=all&source_movie_id=SIVR-397'
+curl -sS -X POST 'http://localhost:18080/api/v1/supplement/movies/detail/jobs?source=all&source_movie_id=UMD-1010'
+curl -sS -X POST 'http://localhost:18080/api/v1/supplement/movies/detail/jobs?source=all&source_movie_id=SIVR-397'
 ```
 
 Expected: each job reaches `succeeded` when at least one source has a detail, and failed jobs include provider-level diagnostics instead of a generic error.
@@ -494,7 +494,7 @@ Expected: `UMD-1010` contains `runtime_mins`, `release_date`, `jacket_thumb_url`
 Verified on 2026-05-10:
 
 - `go test -count=1 ./...` passed.
-- JavInfoApi restarted on `0.0.0.0:8080`.
+- JavInfoApi restarted on `0.0.0.0:18080`.
 - Proxy config set to `http://127.0.0.1:1082`.
 - `source=all&source_movie_id=UMD-1010` succeeded through FANZA; AVBase/MGStage/JavBus failures were isolated in `provider_status`.
 - `source=all&source_movie_id=SIVR-397` succeeded through AVBase; FANZA/MGStage/JavBus failures were isolated in `provider_status`.
