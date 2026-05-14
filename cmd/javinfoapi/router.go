@@ -11,7 +11,7 @@ func newRouter(cfg Config) *gin.Engine {
 	r := gin.New()
 	r.Use(requestObservabilityMiddleware(time.Duration(cfg.RequestSlowLogMs) * time.Millisecond))
 	r.Use(gin.Recovery())
-	r.Use(corsMiddleware())
+	r.Use(corsMiddleware(cfg.CORSAllowOrigins))
 
 	registerSystemRoutes(r, cfg)
 	registerVideoRoutes(r)

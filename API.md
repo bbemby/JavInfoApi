@@ -27,7 +27,7 @@
 
 | 项目 | 值 |
 |------|-----|
-| 基础URL | `http://localhost:8080` |
+| 基础URL | `http://localhost:18080` |
 | 数据格式 | JSON |
 | 请求方法 | GET / POST |
 | 字符编码 | UTF-8 |
@@ -331,55 +331,55 @@ HTTP状态码：
 **示例**:
 ```bash
 # 关键词搜索
-curl "http://localhost:8080/api/v1/videos/search?q=tokyo"
+curl "http://localhost:18080/api/v1/videos/search?q=tokyo"
 
 # 精确查找（推荐，已建索引）
-curl "http://localhost:8080/api/v1/videos/search?dvd_id=ABP-001"
+curl "http://localhost:18080/api/v1/videos/search?dvd_id=ABP-001"
 
 # 按演员ID搜索
-curl "http://localhost:8080/api/v1/videos/search?actress_id=12345"
+curl "http://localhost:18080/api/v1/videos/search?actress_id=12345"
 
 # 按厂商名称搜索
-curl "http://localhost:8080/api/v1/videos/search?maker_name=SOD"
+curl "http://localhost:18080/api/v1/videos/search?maker_name=SOD"
 
 # 按演员名称搜索
-curl "http://localhost:8080/api/v1/videos/search?actress_name=Yui%20Hatano"
+curl "http://localhost:18080/api/v1/videos/search?actress_name=Yui%20Hatano"
 
 # 按分类名称搜索
-curl "http://localhost:8080/api/v1/videos/search?category_name=Amateur"
+curl "http://localhost:18080/api/v1/videos/search?category_name=Amateur"
 
 # 按发行日期升序
-curl "http://localhost:8080/api/v1/videos/search?sort_by=release_date:asc"
+curl "http://localhost:18080/api/v1/videos/search?sort_by=release_date:asc"
 
 # 多字段排序（先按release_date降序，再按title_en升序）
-curl "http://localhost:8080/api/v1/videos/search?sort_by=release_date:desc,title_en:asc"
+curl "http://localhost:18080/api/v1/videos/search?sort_by=release_date:desc,title_en:asc"
 
 # 随机返回
-curl "http://localhost:8080/api/v1/videos/search?maker_id=1001&random=1&page_size=10"
+curl "http://localhost:18080/api/v1/videos/search?maker_id=1001&random=1&page_size=10"
 
 # 跳过总数统计
-curl "http://localhost:8080/api/v1/videos/search?actress_id=12345&include_total=0&page_size=50"
+curl "http://localhost:18080/api/v1/videos/search?actress_id=12345&include_total=0&page_size=50"
 
 # 游标翻页（使用上一页返回的 next_cursor）
-curl "http://localhost:8080/api/v1/videos/search?actress_id=12345&cursor=..."
+curl "http://localhost:18080/api/v1/videos/search?actress_id=12345&cursor=..."
 
 # 组合搜索
-curl "http://localhost:8080/api/v1/videos/search?maker_name=SOD&category_name=Amateur&page=1"
+curl "http://localhost:18080/api/v1/videos/search?maker_name=SOD&category_name=Amateur&page=1"
 
 # 按品牌搜索
-curl "http://localhost:8080/api/v1/videos/search?label_name=SOD&page=1"
+curl "http://localhost:18080/api/v1/videos/search?label_name=SOD&page=1"
 
 # 按站点筛选
-curl "http://localhost:8080/api/v1/videos/search?site_id=2&page_size=10"
+curl "http://localhost:18080/api/v1/videos/search?site_id=2&page_size=10"
 
 # 按年份范围搜索
-curl "http://localhost:8080/api/v1/videos/search?year_from=2020&year_to=2023&page_size=10"
+curl "http://localhost:18080/api/v1/videos/search?year_from=2020&year_to=2023&page_size=10"
 
 # 按时长筛选
-curl "http://localhost:8080/api/v1/videos/search?runtime_min=60&runtime_max=120"
+curl "http://localhost:18080/api/v1/videos/search?runtime_min=60&runtime_max=120"
 
 # 按日期范围搜索
-curl "http://localhost:8080/api/v1/videos/search?release_date_from=2023-01-01&release_date_to=2023-03-31"
+curl "http://localhost:18080/api/v1/videos/search?release_date_from=2023-01-01&release_date_to=2023-03-31"
 ```
 
 ---
@@ -407,8 +407,8 @@ curl "http://localhost:8080/api/v1/videos/search?release_date_from=2023-01-01&re
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/videos?page=1&page_size=20"
-curl "http://localhost:8080/api/v1/videos?include_total=0&cursor=..."
+curl "http://localhost:18080/api/v1/videos?page=1&page_size=20"
+curl "http://localhost:18080/api/v1/videos?include_total=0&cursor=..."
 ```
 
 ---
@@ -438,10 +438,10 @@ curl "http://localhost:8080/api/v1/videos?include_total=0&cursor=..."
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/videos/100tv00031"
+curl "http://localhost:18080/api/v1/videos/100tv00031"
 
 # 指定服务代码（用于区分同一content_id在不同站点的版本）
-curl "http://localhost:8080/api/v1/videos/100tv00031?service_code=digital"
+curl "http://localhost:18080/api/v1/videos/100tv00031?service_code=digital"
 ```
 
 ---
@@ -465,7 +465,7 @@ curl "http://localhost:8080/api/v1/videos/100tv00031?service_code=digital"
 
 **示例**:
 ```bash
-curl -X POST "http://localhost:8080/api/v1/videos/batch" \
+curl -X POST "http://localhost:18080/api/v1/videos/batch" \
   -H "Content-Type: application/json" \
   -d '{"ids": ["100tv00031", "118abc001", "ssis00001"]}'
 ```
@@ -493,7 +493,7 @@ curl -X POST "http://localhost:8080/api/v1/videos/batch" \
 
 **示例**:
 ```bash
-curl -X POST "http://localhost:8080/api/v1/videos/lookup" \
+curl -X POST "http://localhost:18080/api/v1/videos/lookup" \
   -H "Content-Type: application/json" \
   -d '{"dvd_ids": ["SSIS-001", "ABP-001", "IPX001"]}'
 ```
@@ -525,10 +525,10 @@ curl -X POST "http://localhost:8080/api/v1/videos/lookup" \
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/actresses?page=1&page_size=50"
+curl "http://localhost:18080/api/v1/actresses?page=1&page_size=50"
 
 # 按名字搜索
-curl "http://localhost:8080/api/v1/actresses?q=Yui"
+curl "http://localhost:18080/api/v1/actresses?q=Yui"
 ```
 
 ---
@@ -550,7 +550,7 @@ curl "http://localhost:8080/api/v1/actresses?q=Yui"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/actresses/12345"
+curl "http://localhost:18080/api/v1/actresses/12345"
 ```
 
 ---
@@ -589,19 +589,19 @@ curl "http://localhost:8080/api/v1/actresses/12345"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/actresses/12345/videos"
+curl "http://localhost:18080/api/v1/actresses/12345/videos"
 
 # 只返回数字版
-curl "http://localhost:8080/api/v1/actresses/12345/videos?service_code=digital"
+curl "http://localhost:18080/api/v1/actresses/12345/videos?service_code=digital"
 
 # 按年份筛选
-curl "http://localhost:8080/api/v1/actresses/12345/videos?year=2023"
+curl "http://localhost:18080/api/v1/actresses/12345/videos?year=2023"
 
 # 按厂商筛选
-curl "http://localhost:8080/api/v1/actresses/12345/videos?maker_name=SOD"
+curl "http://localhost:18080/api/v1/actresses/12345/videos?maker_name=SOD"
 
 # 按分类筛选
-curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
+curl "http://localhost:18080/api/v1/actresses/12345/videos?category_name=Amateur"
 ```
 
 ---
@@ -1372,7 +1372,7 @@ curl "http://localhost:8080/api/v1/actresses/12345/videos?category_name=Amateur"
 
 **示例**:
 ```bash
-curl -X POST "http://localhost:8080/api/v1/actresses/batch_videos" \
+curl -X POST "http://localhost:18080/api/v1/actresses/batch_videos" \
   -H "Content-Type: application/json" \
   -d '{"ids": [12345, 67890], "page": 1, "page_size": 10}'
 ```
@@ -1403,10 +1403,10 @@ curl -X POST "http://localhost:8080/api/v1/actresses/batch_videos" \
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/makers"
+curl "http://localhost:18080/api/v1/makers"
 
 # 搜索厂商
-curl "http://localhost:8080/api/v1/makers?q=SOD"
+curl "http://localhost:18080/api/v1/makers?q=SOD"
 ```
 
 **用途**: 下拉选择、搜索时展示厂商名称
@@ -1433,10 +1433,10 @@ curl "http://localhost:8080/api/v1/makers?q=SOD"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/labels"
+curl "http://localhost:18080/api/v1/labels"
 
 # 搜索品牌
-curl "http://localhost:8080/api/v1/labels?q=SOD"
+curl "http://localhost:18080/api/v1/labels?q=SOD"
 ```
 
 ---
@@ -1461,10 +1461,10 @@ curl "http://localhost:8080/api/v1/labels?q=SOD"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/series"
+curl "http://localhost:18080/api/v1/series"
 
 # 搜索系列
-curl "http://localhost:8080/api/v1/series?q=Tokyo"
+curl "http://localhost:18080/api/v1/series?q=Tokyo"
 ```
 
 ---
@@ -1489,10 +1489,10 @@ curl "http://localhost:8080/api/v1/series?q=Tokyo"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/categories"
+curl "http://localhost:18080/api/v1/categories"
 
 # 搜索分类
-curl "http://localhost:8080/api/v1/categories?q=Amateur"
+curl "http://localhost:18080/api/v1/categories?q=Amateur"
 ```
 
 ---
@@ -1517,8 +1517,8 @@ curl "http://localhost:8080/api/v1/categories?q=Amateur"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/directors"
-curl "http://localhost:8080/api/v1/directors?q=松田"
+curl "http://localhost:18080/api/v1/directors"
+curl "http://localhost:18080/api/v1/directors?q=松田"
 ```
 
 ---
@@ -1543,8 +1543,8 @@ curl "http://localhost:8080/api/v1/directors?q=松田"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/actors"
-curl "http://localhost:8080/api/v1/actors?q=田中"
+curl "http://localhost:18080/api/v1/actors"
+curl "http://localhost:18080/api/v1/actors?q=田中"
 ```
 
 ---
@@ -1569,8 +1569,8 @@ curl "http://localhost:8080/api/v1/actors?q=田中"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/authors"
-curl "http://localhost:8080/api/v1/authors?q=西條"
+curl "http://localhost:18080/api/v1/authors"
+curl "http://localhost:18080/api/v1/authors?q=西條"
 ```
 
 ---
@@ -1589,7 +1589,7 @@ curl "http://localhost:8080/api/v1/authors?q=西條"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/categories/stats"
+curl "http://localhost:18080/api/v1/categories/stats"
 ```
 
 **响应**:
@@ -1626,7 +1626,7 @@ curl "http://localhost:8080/api/v1/categories/stats"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/stats"
+curl "http://localhost:18080/api/v1/stats"
 ```
 
 **响应**:
@@ -1652,7 +1652,7 @@ curl "http://localhost:8080/api/v1/stats"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/api/v1/status"
+curl "http://localhost:18080/api/v1/status"
 ```
 
 **响应**:
@@ -1708,7 +1708,7 @@ curl "http://localhost:8080/api/v1/status"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/health"
+curl "http://localhost:18080/health"
 ```
 
 **响应**:
@@ -1730,7 +1730,7 @@ curl "http://localhost:8080/health"
 
 **示例**:
 ```bash
-curl "http://localhost:8080/metrics"
+curl "http://localhost:18080/metrics"
 ```
 
 **响应片段**:
@@ -1763,7 +1763,7 @@ javinfoapi_db_pool_total_conns 5
 **示例**:
 ```bash
 curl -H "X-Supplement-Admin-Token: $SUPPLEMENT_ADMIN_TOKEN" \
-  "http://localhost:8080/debug/pprof/profile?seconds=30" > cpu.pprof
+  "http://localhost:18080/debug/pprof/profile?seconds=30" > cpu.pprof
 ```
 
 ---
@@ -1786,21 +1786,21 @@ curl -H "X-Supplement-Admin-Token: $SUPPLEMENT_ADMIN_TOKEN" \
 
 ```bash
 # Step 1: 使用 dvd_id 搜索（推荐，已建索引）
-curl "http://localhost:8080/api/v1/videos/search?dvd_id=ABC-123"
+curl "http://localhost:18080/api/v1/videos/search?dvd_id=ABC-123"
 
 # Step 2: 获取完整信息
-curl "http://localhost:8080/api/v1/videos/{返回的content_id}"
+curl "http://localhost:18080/api/v1/videos/{返回的content_id}"
 ```
 
 ### 场景2: 关键词搜索
 
 ```bash
 # Step 1: 关键词搜索
-curl "http://localhost:8080/api/v1/videos/search?q=Tokyo%20Hot&page=1&page_size=20"
+curl "http://localhost:18080/api/v1/videos/search?q=Tokyo%20Hot&page=1&page_size=20"
 
 # Step 2: 获取每个视频的详细信息
-for content_id in $(curl -s "http://localhost:8080/api/v1/videos/search?q=Tokyo%20Hot" | jq -r '.data[].content_id'); do
-  curl "http://localhost:8080/api/v1/videos/$content_id"
+for content_id in $(curl -s "http://localhost:18080/api/v1/videos/search?q=Tokyo%20Hot" | jq -r '.data[].content_id'); do
+  curl "http://localhost:18080/api/v1/videos/$content_id"
 done
 ```
 
@@ -1808,23 +1808,23 @@ done
 
 ```bash
 # Step 1: 找到演员ID（可通过演员列表页搜索）
-curl "http://localhost:8080/api/v1/actresses?page=1&page_size=50" | jq '.data[] | select(.name_romaji | contains("Yui"))'
+curl "http://localhost:18080/api/v1/actresses?page=1&page_size=50" | jq '.data[] | select(.name_romaji | contains("Yui"))'
 
 # Step 2: 获取该演员的所有作品
-curl "http://localhost:8080/api/v1/actresses/{演员ID}/videos"
+curl "http://localhost:18080/api/v1/actresses/{演员ID}/videos"
 ```
 
 ### 场景4: 批量下载元数据
 
 ```bash
 # 获取所有厂商信息（用于后续匹配maker_id）
-curl "http://localhost:8080/api/v1/makers" > makers.json
+curl "http://localhost:18080/api/v1/makers" > makers.json
 
 # 获取所有题材分类
-curl "http://localhost:8080/api/v1/categories" > categories.json
+curl "http://localhost:18080/api/v1/categories" > categories.json
 
 # 搜索特定厂商的所有视频
-curl "http://localhost:8080/api/v1/videos/search?maker_id=1001&page_size=100" > maker_videos.json
+curl "http://localhost:18080/api/v1/videos/search?maker_id=1001&page_size=100" > maker_videos.json
 ```
 
 ### 场景5: 下载工具集成
@@ -2039,7 +2039,7 @@ API 会自动对英文文本进行以下处理：
 | DB_MAX_CONN | 20 | 最大连接数 |
 | DB_MIN_CONN | 5 | 最小连接数 |
 | SERVER_HOST | 0.0.0.0 | 服务监听地址 |
-| SERVER_PORT | 8080 | 服务监听端口 |
+| SERVER_PORT | 18080 | 服务监听端口 |
 | REQUEST_SLOW_LOG_MS | 500 | 慢请求日志阈值（毫秒）；设为 0 时记录所有请求 |
 | ENABLE_PPROF | false | 是否注册 `/debug/pprof` 诊断接口；建议同时配置 `SUPPLEMENT_ADMIN_TOKEN` |
 | CACHE_TTL_SECONDS | 300 | 低风险读接口响应缓存 TTL；设为 0 时关闭缓存 |
@@ -2051,7 +2051,7 @@ API 会自动对英文文本进行以下处理：
 本仓库提供轻量 curl smoke 脚本，用于本地服务启动后快速确认核心接口耗时和状态码：
 
 ```bash
-BASE_URL=http://localhost:8080 ./scripts/perf_smoke.sh
+BASE_URL=http://localhost:18080 ./scripts/perf_smoke.sh
 ```
 
 默认覆盖 `/health`、`/api/v1/status`、视频列表、DVD 查询、女优过滤和分类过滤。可通过 `DVD_ID`、`ACTRESS_ID`、`CATEGORY_ID`、`PAGE_SIZE` 环境变量替换样本。

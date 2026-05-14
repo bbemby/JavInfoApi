@@ -44,12 +44,18 @@ For local development, you can also run the API directly:
 go run ./cmd/javinfoapi
 ```
 
-The API will be available at `http://localhost:8080`.
+The API will be available at `http://localhost:18080`.
 
 Run a lightweight API smoke check against a local server:
 
 ```bash
-BASE_URL=http://localhost:8080 ./scripts/perf_smoke.sh
+BASE_URL=http://localhost:18080 ./scripts/perf_smoke.sh
+```
+
+Capture representative PostgreSQL query plans for high-frequency API paths:
+
+```bash
+./scripts/explain_queries.sh
 ```
 
 Run the local verification checklist before release:
@@ -57,6 +63,20 @@ Run the local verification checklist before release:
 ```bash
 ./scripts/verify.sh
 ```
+
+Apply SQL migrations when setting up or upgrading a database:
+
+```bash
+./scripts/migrate.sh
+```
+
+Preview the migration files without touching the database:
+
+```bash
+./scripts/migrate.sh --dry-run
+```
+
+Applied migrations are recorded in `schema_migrations` with a SHA-256 checksum. Re-running migrations skips files whose recorded checksum still matches and fails fast if an already-applied file has changed.
 
 ## API Endpoints
 
@@ -109,13 +129,16 @@ Configure via environment variables or `.env` file:
 | DB_NAME | r18 | Database name |
 | DB_MAX_CONN | 20 | Max connections |
 | DB_MIN_CONN | 5 | Min connections |
+| APP_ENV | development | Runtime environment; `production` enables stricter startup validation |
 | SERVER_HOST | 0.0.0.0 | Listen address |
-| SERVER_PORT | 8080 | Listen port |
+| SERVER_PORT | 18080 | Listen port |
+| SUPPLEMENT_ADMIN_TOKEN | (empty) | Admin token for supplement management endpoints; required when `APP_ENV=production` |
+| CORS_ALLOW_ORIGINS | (empty) | Comma-separated CORS origins; empty keeps the default `*` behavior |
 | REQUEST_SLOW_LOG_MS | 500 | Slow request log threshold in milliseconds; set 0 to log every request |
 | ENABLE_PPROF | false | Enable `/debug/pprof`; protected by `SUPPLEMENT_ADMIN_TOKEN` when configured |
 | CACHE_TTL_SECONDS | 300 | TTL for low-risk API response cache; set 0 to disable |
 
-`/metrics` exposes Prometheus text metrics for HTTP request counts/durations, query budget warnings, cache hit/miss/entries, and PostgreSQL pool state. Low-risk read endpoints such as `/api/v1/stats`, `/api/v1/categories/stats`, and maker/label/series/category lists use a short TTL cache by default; pass `cache=0` to bypass it. When `ENABLE_PPROF=true`, `/debug/pprof` is registered for profiling; configure `SUPPLEMENT_ADMIN_TOKEN` before exposing it outside a trusted local network.
+`/metrics` exposes Prometheus text metrics for HTTP request counts/durations, query budget warnings, cache hit/miss/entries, and PostgreSQL pool state. Low-risk read endpoints such as `/api/v1/stats`, `/api/v1/categories/stats`, and maker/label/series/category lists use a short TTL cache by default; pass `cache=0` to bypass it. When `ENABLE_PPROF=true`, `/debug/pprof` is registered for profiling; configure `SUPPLEMENT_ADMIN_TOKEN` before exposing it outside a trusted local network. In production, startup fails unless supplement admin routes and pprof are protected by an admin token.
 
 ## Project Structure
 

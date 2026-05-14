@@ -16,6 +16,10 @@ var pool *pgxpool.Pool
 
 func main() {
 	cfg := loadConfig()
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("Invalid configuration: %v", err)
+	}
+
 	app, err := newApplication(context.Background(), cfg)
 	if err != nil {
 		log.Fatalf("Failed to initialize application: %v", err)
