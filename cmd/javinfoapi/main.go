@@ -15,6 +15,9 @@ import (
 var pool *pgxpool.Pool
 
 func main() {
+	if handled := runCLICommand(os.Args); handled {
+		return
+	}
 	cfg := loadConfig()
 	if err := cfg.Validate(); err != nil {
 		log.Fatalf("Invalid configuration: %v", err)

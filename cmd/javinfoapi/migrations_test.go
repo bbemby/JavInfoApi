@@ -1,0 +1,74 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestMigrationChecksumIsStable(t *testing.T) {
+	got := migrationChecksum([]byte("SELECT 1;\n"))
+	want := "b4e0497804e46e0a0b0b8c31975b062152d551bac49c3c2e80932567b4085dcd"
+	if got != want {
+		t.Fatalf("checksum = %s, want %s", got, want)
+	}
+}
+
+func TestLoadMigrationFilesSortsSQLFiles(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"002_second.sql": "SELECT 2;",
+		"001_first.sql":  "SELECT 1;",
+		"README.md":      "ignore",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	migrations, err := loadMigrationFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(migrations) != 2 {
+		t.Fatalf("migration count = %d, want 2", len(migrations))
+	}
+	if migrations[0].Name != "001_first.sql" || migrations[1].Name != "002_second.sql" {
+		t.Fatalf("migration order = %+v", migrations)
+	}
+	if migrations[0].Checksum == "" || migrations[1].Checksum == "" {
+		t.Fatalf("migration checksums were not populated: %+v", migrations)
+	}
+}
+
+func TestRunMigrationsDryRunRejectsEmptyMigration(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "001_empty.sql"), []byte("  \n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	err := runMigrations(context.Background(), Config{}, dir, true)
+	if err == nil {
+		t.Fatal("dry-run accepted empty migration")
+	}
+}
+
+func TestRunMigrationsDryRunUsesDocsSQL(t *testing.T) {
+	if err := runMigrations(context.Background(), Config{}, "../../docs/sql", true); err != nil {
+		t.Fatalf("docs/sql migration dry-run failed: %v", err)
+	}
+}
+
+func TestPrintMigrationDryRunIncludesChecksums(t *testing.T) {
+	var out bytes.Buffer
+	files := []migrationFile{{Name: "001_first.sql", Checksum: "abc123"}}
+	printMigrationDryRun(&out, files)
+	got := out.String()
+	if !strings.Contains(got, "001_first.sql") || !strings.Contains(got, "checksum=abc123") {
+		t.Fatalf("dry-run output = %q, want migration name and checksum", got)
+	}
+}
