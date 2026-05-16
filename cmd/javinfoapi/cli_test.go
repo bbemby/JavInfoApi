@@ -10,3 +10,9 @@ func TestRunCLICommandIgnoresUnknownCommand(t *testing.T) {
 		t.Fatal("runCLICommand handled unknown command")
 	}
 }
+
+func TestRunCLICommandRecognizesGfriendsAvatarSync(t *testing.T) {
+	if !isKnownCLICommand("sync-gfriends-avatars") {
+		t.Fatal("sync-gfriends-avatars should be a known CLI command")
+	}
+}
