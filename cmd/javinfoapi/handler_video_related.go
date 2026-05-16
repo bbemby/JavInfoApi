@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"github.com/jackc/pgx/v5"
 	"log"
 	"strings"
@@ -68,13 +69,14 @@ func loadRelatedData(ctx context.Context, video *Video) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		rows, err := pool.Query(ctx, `
-			SELECT a.id, a.name_romaji, a.name_kanji, a.name_kana, a.image_url, va.ordinality
+		rows, err := pool.Query(ctx, fmt.Sprintf(`
+			SELECT a.id, a.name_romaji, a.name_kanji, a.name_kana, %s, va.ordinality
 			FROM derived_actress a
 			JOIN derived_video_actress va ON a.id = va.actress_id
+			%s
 			WHERE va.content_id = $1
 			ORDER BY va.ordinality
-		`, video.ContentID)
+		`, effectiveActressImageSQL("a", actressAvatarOverrideAlias), actressAvatarOverrideJoinSQL("a", actressAvatarOverrideAlias)), video.ContentID)
 		if err != nil {
 			recordErr("actresses", err)
 			return
@@ -317,13 +319,14 @@ func loadRelatedDataBatch(ctx context.Context, videos []Video) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		rows, err := pool.Query(ctx, `
-			SELECT va.content_id, a.id, a.name_romaji, a.name_kanji, a.name_kana, a.image_url, va.ordinality
+		rows, err := pool.Query(ctx, fmt.Sprintf(`
+			SELECT va.content_id, a.id, a.name_romaji, a.name_kanji, a.name_kana, %s, va.ordinality
 			FROM derived_actress a
 			JOIN derived_video_actress va ON a.id = va.actress_id
+			%s
 			WHERE va.content_id = ANY($1)
 			ORDER BY va.content_id, va.ordinality
-		`, contentIDs)
+		`, effectiveActressImageSQL("a", actressAvatarOverrideAlias), actressAvatarOverrideJoinSQL("a", actressAvatarOverrideAlias)), contentIDs)
 		if err != nil {
 			return
 		}

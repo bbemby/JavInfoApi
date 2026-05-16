@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -78,10 +79,11 @@ func (r *supplementRepository) EnsureSupplementRuntimeSchema(ctx context.Context
 
 func (r *supplementRepository) GetActress(ctx context.Context, id int) (Actress, error) {
 	var a Actress
-	err := r.pool.QueryRow(ctx, `
-		SELECT id, name_romaji, name_kanji, name_kana, image_url
-		FROM derived_actress
-		WHERE id = $1
-	`, id).Scan(&a.ID, &a.NameRomaji, &a.NameKanji, &a.NameKana, &a.ImageURL)
+	err := r.pool.QueryRow(ctx, fmt.Sprintf(`
+		SELECT a.id, a.name_romaji, a.name_kanji, a.name_kana, %s
+		FROM derived_actress a
+		%s
+		WHERE a.id = $1
+	`, effectiveActressImageSQL("a", actressAvatarOverrideAlias), actressAvatarOverrideJoinSQL("a", actressAvatarOverrideAlias)), id).Scan(&a.ID, &a.NameRomaji, &a.NameKanji, &a.NameKana, &a.ImageURL)
 	return a, err
 }
