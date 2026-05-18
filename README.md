@@ -2,7 +2,7 @@
 
 A self-hosted metadata aggregation API with multi-source data support, optimized for high-performance queries and scalable deployment.
 
-![Go](https://img.shields.io/badge/Go-1.21+-00ADD8?logo=go)
+![Go](https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-336791?logo=postgresql)
 
 ## Features
@@ -17,7 +17,7 @@ A self-hosted metadata aggregation API with multi-source data support, optimized
 
 ### Prerequisites
 
-- Go 1.21+
+- Go 1.25+
 - PostgreSQL 15+
 
 ### Installation
@@ -186,5 +186,4 @@ JavInfoApi/
 ## License
 
 MIT
-
 
