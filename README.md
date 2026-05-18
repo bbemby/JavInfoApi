@@ -46,6 +46,36 @@ go run ./cmd/javinfoapi
 
 The API will be available at `http://localhost:18080`.
 
+### Docker
+
+Build and run the API image locally:
+
+```bash
+docker build -t javinfoapi:test .
+docker run --rm \
+  -e APP_ENV=production \
+  -e DB_HOST=host.docker.internal \
+  -e DB_PORT=5432 \
+  -e DB_USER=kongmei \
+  -e DB_PASSWORD= \
+  -e DB_NAME=r18 \
+  -e SERVER_HOST=0.0.0.0 \
+  -e SERVER_PORT=18080 \
+  -e SUPPLEMENT_ADMIN_TOKEN=change-me \
+  -p 18080:18080 \
+  javinfoapi:test
+```
+
+The published image is `ghcr.io/kongmei-ovo/javinfoapi:<tag>`. The image keeps
+`docs/sql` so migrations can run inside the container:
+
+```bash
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:<tag> migrate --dry-run
+```
+
+GitHub Actions builds the image on pushes to `main`, `v*` tags, and manual
+dispatch. Pull requests build for validation without pushing.
+
 Run a lightweight API smoke check against a local server:
 
 ```bash
@@ -156,6 +186,5 @@ JavInfoApi/
 ## License
 
 MIT
-
 
 
