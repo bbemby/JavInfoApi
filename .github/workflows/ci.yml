@@ -49,6 +49,26 @@ jobs:
       - name: Prepare test database
         run: |
           psql "$DATABASE_URL" <<'SQL'
+          CREATE TABLE IF NOT EXISTS derived_video (
+            content_id TEXT PRIMARY KEY,
+            dvd_id TEXT,
+            title_en TEXT,
+            title_ja TEXT,
+            comment_en TEXT,
+            comment_ja TEXT,
+            runtime_mins INTEGER,
+            release_date DATE,
+            sample_url TEXT,
+            maker_id INTEGER,
+            label_id INTEGER,
+            series_id INTEGER,
+            jacket_full_url TEXT,
+            jacket_thumb_url TEXT,
+            gallery_thumb_first TEXT,
+            gallery_thumb_last TEXT,
+            site_id INTEGER,
+            service_code TEXT
+          );
           CREATE TABLE IF NOT EXISTS derived_actress (
             id INTEGER PRIMARY KEY,
             name_romaji TEXT,
@@ -56,11 +76,66 @@ jobs:
             name_kana TEXT,
             image_url TEXT
           );
+          CREATE TABLE IF NOT EXISTS derived_category (
+            id INTEGER PRIMARY KEY,
+            name_en TEXT,
+            name_ja TEXT
+          );
+          CREATE TABLE IF NOT EXISTS derived_maker (
+            id INTEGER PRIMARY KEY,
+            name_en TEXT,
+            name_ja TEXT
+          );
+          CREATE TABLE IF NOT EXISTS derived_label (
+            id INTEGER PRIMARY KEY,
+            name_en TEXT,
+            name_ja TEXT
+          );
+          CREATE TABLE IF NOT EXISTS derived_series (
+            id INTEGER PRIMARY KEY,
+            name_en TEXT,
+            name_ja TEXT
+          );
+          CREATE TABLE IF NOT EXISTS derived_director (
+            id INTEGER PRIMARY KEY,
+            name_romaji TEXT,
+            name_kanji TEXT,
+            name_kana TEXT
+          );
+          CREATE TABLE IF NOT EXISTS derived_actor (
+            id INTEGER PRIMARY KEY,
+            name_kanji TEXT,
+            name_kana TEXT
+          );
+          CREATE TABLE IF NOT EXISTS derived_author (
+            id INTEGER PRIMARY KEY,
+            name_kanji TEXT,
+            name_kana TEXT
+          );
           CREATE TABLE IF NOT EXISTS derived_video_actress (
             content_id TEXT,
-            actress_id INTEGER
+            actress_id INTEGER,
+            ordinality INTEGER DEFAULT 1
+          );
+          CREATE TABLE IF NOT EXISTS derived_video_category (
+            content_id TEXT,
+            category_id INTEGER
+          );
+          CREATE TABLE IF NOT EXISTS derived_video_director (
+            content_id TEXT,
+            director_id INTEGER
+          );
+          CREATE TABLE IF NOT EXISTS derived_video_actor (
+            content_id TEXT,
+            actor_id INTEGER,
+            ordinality INTEGER DEFAULT 1
+          );
+          CREATE TABLE IF NOT EXISTS derived_video_author (
+            content_id TEXT,
+            author_id INTEGER
           );
           SQL
+          go run ./cmd/javinfoapi migrate
         env:
           DATABASE_URL: postgres://kongmei:postgres@localhost:5432/r18?sslmode=disable
 
