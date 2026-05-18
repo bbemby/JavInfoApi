@@ -28,7 +28,7 @@ ghcr.io/kongmei-ovo/javinfoapi:<tag>
 Current beta release:
 
 ```bash
-ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2
+ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.4
 ```
 
 The image is built with a Go multi-stage Dockerfile. The runtime image contains
@@ -79,8 +79,8 @@ Apply migrations for standalone JavInfoApi deployments:
 Inside the Docker image, use the same command through the binary:
 
 ```bash
-docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2 migrate --dry-run
-docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2 migrate
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.4 migrate --dry-run
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.4 migrate
 ```
 
 When JavInfoApi is deployed through JavHub's compose file, JavHub applies these
@@ -107,7 +107,7 @@ docker run --rm \
   -e SUPPLEMENT_ADMIN_TOKEN=change-me \
   -e CORS_ALLOW_ORIGINS=http://localhost:3000 \
   -p 18080:18080 \
-  ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2
+  ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.4
 ```
 
 Health check:
