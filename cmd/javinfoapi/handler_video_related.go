@@ -249,7 +249,8 @@ func loadRelatedDataBatch(ctx context.Context, videos []Video) {
 					makerMap[m.ID] = m
 				}
 			}
-			for _, v := range videos {
+			for i := range videos {
+				v := &videos[i]
 				if v.MakerID != nil {
 					if m, ok := makerMap[*v.MakerID]; ok {
 						v.Maker = &m
@@ -277,7 +278,8 @@ func loadRelatedDataBatch(ctx context.Context, videos []Video) {
 					labelMap[l.ID] = l
 				}
 			}
-			for _, v := range videos {
+			for i := range videos {
+				v := &videos[i]
 				if v.LabelID != nil {
 					if l, ok := labelMap[*v.LabelID]; ok {
 						v.Label = &l
@@ -305,7 +307,8 @@ func loadRelatedDataBatch(ctx context.Context, videos []Video) {
 					seriesMap[s.ID] = s
 				}
 			}
-			for _, v := range videos {
+			for i := range videos {
+				v := &videos[i]
 				if v.SeriesID != nil {
 					if s, ok := seriesMap[*v.SeriesID]; ok {
 						v.Series = &s

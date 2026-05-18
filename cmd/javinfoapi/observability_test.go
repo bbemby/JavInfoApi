@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -84,6 +86,36 @@ func TestShouldLogRequest(t *testing.T) {
 	}
 	if !shouldLogRequest(http.StatusInternalServerError, time.Millisecond, time.Second) {
 		t.Fatal("5xx request should be logged even when it is fast")
+	}
+}
+
+func TestRequestLogEscapesControlCharacters(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	var buf bytes.Buffer
+	oldWriter := log.Writer()
+	oldFlags := log.Flags()
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	defer func() {
+		log.SetOutput(oldWriter)
+		log.SetFlags(oldFlags)
+	}()
+
+	r := gin.New()
+	r.Use(requestObservabilityMiddleware(0))
+	r.GET("/ping/*rest", func(c *gin.Context) {
+		c.String(http.StatusOK, "ok")
+	})
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/ping/%0Aforged", nil))
+
+	out := buf.String()
+	if strings.Count(out, "\n") != 1 {
+		t.Fatalf("log output should be a single entry, got %q", out)
+	}
+	if strings.Contains(out, "\nforged") || strings.Contains(out, "\rforged") {
+		t.Fatalf("log output contains raw control characters: %q", out)
 	}
 }
 

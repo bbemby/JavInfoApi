@@ -47,6 +47,18 @@ func TestGetEnvListTrimsAndDropsBlankValues(t *testing.T) {
 	}
 }
 
+func TestGetEnvIntRejectsOutOfInt32RangeValues(t *testing.T) {
+	t.Setenv("DB_MAX_CONN", "2147483648")
+	if got := getEnvInt("DB_MAX_CONN", 20); got != 20 {
+		t.Fatalf("getEnvInt() = %d, want default for overflow", got)
+	}
+
+	t.Setenv("DB_MAX_CONN", "-2147483649")
+	if got := getEnvInt("DB_MAX_CONN", 20); got != 20 {
+		t.Fatalf("getEnvInt() = %d, want default for underflow", got)
+	}
+}
+
 func TestLoadConfigReadsSourceProxyURL(t *testing.T) {
 	t.Setenv("JAVINFO_SOURCE_PROXY_URL", " http://127.0.0.1:1082 ")
 	t.Setenv("SOURCE_PROXY_URL", "http://fallback.test:1080")

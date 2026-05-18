@@ -5,6 +5,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -37,17 +38,21 @@ func requestObservabilityMiddleware(slowLogThreshold time.Duration) gin.HandlerF
 		}
 
 		log.Printf(
-			"request method=%s path=%s fingerprint=%q warnings=%q status=%d latency_ms=%d client_ip=%s request_id=%s",
-			c.Request.Method,
-			c.Request.URL.Path,
+			"request method=%q path=%q fingerprint=%q warnings=%q status=%d latency_ms=%d client_ip=%q request_id=%q",
+			sanitizeLogField(c.Request.Method),
+			sanitizeLogField(c.Request.URL.EscapedPath()),
 			buildQueryFingerprint(c.Request.URL.Query()),
 			strings.Join(warnings, ","),
 			status,
 			latency.Milliseconds(),
-			c.ClientIP(),
-			requestID,
+			sanitizeLogField(c.ClientIP()),
+			sanitizeLogField(requestID),
 		)
 	}
+}
+
+func sanitizeLogField(value string) string {
+	return strings.Trim(strconv.QuoteToASCII(value), `"`)
 }
 
 func addQueryWarning(c *gin.Context, warning string) {

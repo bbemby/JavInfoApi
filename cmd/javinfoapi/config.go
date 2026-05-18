@@ -83,7 +83,7 @@ func getEnv(key, defaultValue string) string {
 
 func getEnvInt(key string, defaultValue int32) int32 {
 	if value := os.Getenv(key); value != "" {
-		if i, err := strconv.Atoi(value); err == nil {
+		if i, err := strconv.ParseInt(value, 10, 32); err == nil {
 			return int32(i)
 		}
 	}
