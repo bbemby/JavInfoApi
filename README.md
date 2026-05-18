@@ -1,8 +1,8 @@
 # JavInfoApi
 
-JavInfoApi is a self-hosted Go metadata API backed by PostgreSQL. It serves
-high-volume r18.dev-derived metadata, supplement data, and operational endpoints
-used by JavHub.
+JavInfoApi is a self-hosted Go data API backed by PostgreSQL. It provides
+query, detail, supplement, and operational endpoints for JavHub or other trusted
+clients.
 
 ![Go](https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-336791?logo=postgresql)
@@ -10,9 +10,9 @@ used by JavHub.
 
 ## What Is Included
 
-- Video search by keyword, DVD ID, performer, maker, label, series, category, and date filters
-- Detail endpoints for videos, performers, makers, labels, series, categories, directors, actors, and authors
-- Supplement management endpoints for source fetch jobs and resolved metadata
+- Query endpoints with keyword, identifier, entity, and date filters
+- Detail endpoints for records and related reference data
+- Supplement management endpoints for source jobs and resolved data
 - PostgreSQL migrations with checksum tracking
 - Health, status, metrics, request IDs, slow-query warnings, and optional pprof
 - Docker image suitable for standalone use or the JavHub compose stack

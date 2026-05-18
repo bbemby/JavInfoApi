@@ -1,7 +1,7 @@
-# JavInfoApi 接口文档
+# JavInfoApi API Reference
 
-> 媒体元数据查询 API，基于 r18.dev 数据库（PostgreSQL）
-> v1.2.0-beta.1 — 新增导演/男演员/作者接口，番号搜索增强，输出自动补全（decensor、图片URL、番号提取）
+> PostgreSQL-backed query API for structured catalog data.
+> v1.2.0-beta.1 updates the reference data endpoints, identifier search, and normalized output fields.
 
 ---
 
@@ -2055,20 +2055,24 @@ API 会自动对英文文本进行以下处理：
 | ENABLE_PPROF | false | 是否注册 `/debug/pprof` 诊断接口；建议同时配置 `SUPPLEMENT_ADMIN_TOKEN` |
 | CACHE_TTL_SECONDS | 300 | 低风险读接口响应缓存 TTL；设为 0 时关闭缓存 |
 
-Docker 镜像发布在 `ghcr.io/kongmei-ovo/javinfoapi:<tag>`。当前 beta 版本为：
+Docker images are published at `ghcr.io/kongmei-ovo/javinfoapi:<tag>`.
+Current beta release:
 
 ```bash
 ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1
 ```
 
-容器镜像内保留 `docs/sql`，可直接执行迁移：
+The runtime image keeps `docs/sql`, so migrations can run inside the container:
 
 ```bash
 docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1 migrate --dry-run
 docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1 migrate
 ```
 
-完整单机部署示例在 JavHub 仓库的 `docker-compose.yml` 中，包含 JavHub、JavInfoApi 和 PostgreSQL。默认数据库名为 `r18`；如果使用外部 PostgreSQL，需要提前创建同名数据库并同步设置 `DB_HOST` / `DB_USER` / `DB_PASSWORD` / `DB_NAME`。
+The full single-host deployment example lives in JavHub's `docker-compose.yml`
+and includes JavHub, JavInfoApi, and PostgreSQL. The default database name is
+`r18`. If you use an external PostgreSQL instance, create the same database name
+first and update `DB_HOST` / `DB_USER` / `DB_PASSWORD` / `DB_NAME`.
 
 ---
 
