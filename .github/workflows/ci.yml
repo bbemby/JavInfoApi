@@ -12,6 +12,26 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: r18
+          POSTGRES_USER: kongmei
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kongmei -d r18"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USER: kongmei
+      DB_PASSWORD: postgres
+      DB_NAME: r18
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -25,6 +45,24 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Prepare test database
+        run: |
+          psql "$DATABASE_URL" <<'SQL'
+          CREATE TABLE IF NOT EXISTS derived_actress (
+            id INTEGER PRIMARY KEY,
+            name_romaji TEXT,
+            name_kanji TEXT,
+            name_kana TEXT,
+            image_url TEXT
+          );
+          CREATE TABLE IF NOT EXISTS derived_video_actress (
+            content_id TEXT,
+            actress_id INTEGER
+          );
+          SQL
+        env:
+          DATABASE_URL: postgres://kongmei:postgres@localhost:5432/r18?sslmode=disable
 
       - name: Verify
         run: ./scripts/verify.sh
