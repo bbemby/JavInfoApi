@@ -14,6 +14,7 @@ func newRouter(cfg Config) *gin.Engine {
 	r.Use(corsMiddleware(cfg.CORSAllowOrigins))
 
 	registerSystemRoutes(r, cfg)
+	registerAdminRoutes(r, cfg)
 	registerVideoRoutes(r)
 	registerActressRoutes(r)
 	registerSupplementRoutes(r, cfg)

@@ -28,7 +28,7 @@ ghcr.io/kongmei-ovo/javinfoapi:<tag>
 Current beta release:
 
 ```bash
-ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1
+ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2
 ```
 
 The image is built with a Go multi-stage Dockerfile. The runtime image contains
@@ -69,7 +69,7 @@ PostgreSQL instance does not do that automatically:
 createdb -h <db-host> -U <db-user> r18
 ```
 
-Apply migrations:
+Apply migrations for standalone JavInfoApi deployments:
 
 ```bash
 ./scripts/migrate.sh --dry-run
@@ -79,9 +79,12 @@ Apply migrations:
 Inside the Docker image, use the same command through the binary:
 
 ```bash
-docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1 migrate --dry-run
-docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1 migrate
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2 migrate --dry-run
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2 migrate
 ```
+
+When JavInfoApi is deployed through JavHub's compose file, JavHub applies these
+migrations automatically after a successful UI database import.
 
 Migrations are loaded from `docs/sql` and recorded in `schema_migrations` with
 SHA-256 checksums. If an already-applied migration file changes, startup
@@ -104,7 +107,7 @@ docker run --rm \
   -e SUPPLEMENT_ADMIN_TOKEN=change-me \
   -e CORS_ALLOW_ORIGINS=http://localhost:3000 \
   -p 18080:18080 \
-  ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1
+  ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2
 ```
 
 Health check:

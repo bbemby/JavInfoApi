@@ -1,7 +1,7 @@
 # JavInfoApi API Reference
 
 > PostgreSQL-backed query API for structured catalog data.
-> v1.2.0-beta.1 updates the reference data endpoints, identifier search, and normalized output fields.
+> v1.2.0-beta.2 adds the compose-friendly post-import migration flow.
 
 ---
 
@@ -2059,15 +2059,19 @@ Docker images are published at `ghcr.io/kongmei-ovo/javinfoapi:<tag>`.
 Current beta release:
 
 ```bash
-ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1
+ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2
 ```
 
-The runtime image keeps `docs/sql`, so migrations can run inside the container:
+The runtime image keeps `docs/sql`, so standalone deployments can run migrations
+inside the container:
 
 ```bash
-docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1 migrate --dry-run
-docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1 migrate
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2 migrate --dry-run
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2 migrate
 ```
+
+When deployed through JavHub's compose example, JavHub triggers these migrations
+after a successful UI database import.
 
 The full single-host deployment example lives in JavHub's `docker-compose.yml`
 and includes JavHub, JavInfoApi, and PostgreSQL. The default database name is

@@ -3,7 +3,7 @@
   "info": {
     "title": "JavInfoApi",
     "description": "媒体元数据查询 API，基于 r18.dev 数据库（PostgreSQL）",
-    "version": "1.2.0-beta.1"
+    "version": "1.2.0-beta.2"
   },
   "servers": [
     {
