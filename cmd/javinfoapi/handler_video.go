@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
-	"math/rand"
 	"net/http"
 	"strings"
 	"time"
@@ -370,11 +369,6 @@ func searchVideos(c *gin.Context) {
 		hasFilter = true
 	}
 
-	if random && !hasFilter {
-		writeBadRequest(c, "random=1 requires at least one filter")
-		return
-	}
-
 	// Count
 	totalCount := -1
 	if includeTotal || random {
@@ -391,11 +385,7 @@ func searchVideos(c *gin.Context) {
 
 	queryLimit := pageSize + 1
 	if random {
-		if totalCount <= 5000 {
-			orderClause = "ORDER BY RANDOM()"
-		} else {
-			offset = randomWindowOffset(totalCount, queryLimit)
-		}
+		orderClause = randomSearchOrderClause(totalCount)
 	}
 
 	// Query
@@ -445,12 +435,8 @@ func searchVideos(c *gin.Context) {
 	})
 }
 
-func randomWindowOffset(totalCount, queryLimit int) int {
-	maxOffset := totalCount - queryLimit
-	if maxOffset <= 0 || queryLimit <= 0 {
-		return 0
-	}
-	return rand.Intn(maxOffset + 1)
+func randomSearchOrderClause(totalCount int) string {
+	return "ORDER BY RANDOM()"
 }
 
 // applyNameFilter resolves a *_name parameter to ID(s) and adds to WHERE clause.

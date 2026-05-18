@@ -106,7 +106,6 @@ func TestSearchVideosRejectsInvalidParamsBeforeDB(t *testing.T) {
 		"/search?release_date_from=2026-99-99",
 		"/search?sort_by=unknown:desc",
 		"/search?include_total=maybe",
-		"/search?random=1",
 		"/search?random=1&sort_by=release_date:desc",
 	}
 
@@ -119,28 +118,12 @@ func TestSearchVideosRejectsInvalidParamsBeforeDB(t *testing.T) {
 	}
 }
 
-func TestRandomWindowOffsetBounds(t *testing.T) {
-	tests := []struct {
-		name       string
-		totalCount int
-		queryLimit int
-		wantMin    int
-		wantMax    int
-	}{
-		{name: "empty result", totalCount: 0, queryLimit: 21, wantMin: 0, wantMax: 0},
-		{name: "short result", totalCount: 12, queryLimit: 21, wantMin: 0, wantMax: 0},
-		{name: "exact window", totalCount: 21, queryLimit: 21, wantMin: 0, wantMax: 0},
-		{name: "large result", totalCount: 6000, queryLimit: 21, wantMin: 0, wantMax: 5979},
-		{name: "bad limit", totalCount: 6000, queryLimit: 0, wantMin: 0, wantMax: 0},
+func TestRandomSearchSQLUsesRowLevelRandomForAllResultSizes(t *testing.T) {
+	if got := randomSearchOrderClause(1); got != "ORDER BY RANDOM()" {
+		t.Fatalf("randomSearchOrderClause(1) = %q, want row-level random", got)
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := randomWindowOffset(tt.totalCount, tt.queryLimit)
-			if got < tt.wantMin || got > tt.wantMax {
-				t.Fatalf("randomWindowOffset(%d, %d) = %d, want within [%d, %d]", tt.totalCount, tt.queryLimit, got, tt.wantMin, tt.wantMax)
-			}
-		})
+	if got := randomSearchOrderClause(6000); got != "ORDER BY RANDOM()" {
+		t.Fatalf("randomSearchOrderClause(6000) = %q, want row-level random", got)
 	}
 }
 

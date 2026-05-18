@@ -239,7 +239,7 @@
           {
             "name": "random",
             "in": "query",
-            "description": "随机返回（random=1）。必须至少提供一个过滤条件；小结果集严格随机，大结果集快速随机窗口；不可与 sort_by 或 cursor 同用。",
+            "description": "随机返回（random=1）。使用数据库行级随机排序；不可与 sort_by 或 cursor 同用。",
             "schema": {
               "type": "boolean"
             }

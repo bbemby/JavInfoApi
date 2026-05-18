@@ -308,7 +308,7 @@ HTTP状态码：
 | include_total | bool | 否 | 是否返回总数；设为 `0` 可跳过 COUNT | `include_total=0` |
 | cursor | string | 否 | 默认排序下的游标翻页令牌 | `cursor=...` |
 | sort_by | string | 否 | 排序字段及方向，格式：field:dir，多字段用逗号分隔 | `sort_by=release_date:asc` 或 `sort_by=release_date:desc,title_en:asc` |
-| random | string | 否 | 随机返回（random=1）；必须带过滤条件，小结果集严格随机，大结果集快速随机窗口 | `random=1` |
+| random | string | 否 | 随机返回（random=1）；使用数据库行级随机排序 | `random=1` |
 
 **说明**:
 - `dvd_id` 搜索时会自动去除横杠和转换为小写，支持 `ABC-123`、`ABC123`、`abc123` 等格式
@@ -325,7 +325,7 @@ HTTP状态码：
 - `cursor` 仅支持默认排序，不可与自定义 `sort_by` 或 `random` 同用
 - `random` 不可与 `sort_by` 同用
 - `include_total=0` 会让 `total_count` 和 `total_pages` 返回 `-1`，适合深分页或高频客户端
-- `random=1` 必须至少提供一个过滤条件；小结果集使用严格随机，大结果集使用快速随机窗口，避免全表随机排序
+- `random=1` 使用行级随机排序；结果集很大时查询会比普通时间排序更重
 - 默认按 release_date 降序排序
 
 **示例**:
