@@ -2046,11 +2046,29 @@ API 会自动对英文文本进行以下处理：
 | DB_NAME | r18 | 数据库名 |
 | DB_MAX_CONN | 20 | 最大连接数 |
 | DB_MIN_CONN | 5 | 最小连接数 |
+| APP_ENV | development | 运行环境；`production` 会启用更严格的启动校验 |
 | SERVER_HOST | 0.0.0.0 | 服务监听地址 |
 | SERVER_PORT | 18080 | 服务监听端口 |
+| SUPPLEMENT_ADMIN_TOKEN | (空) | 补全管理接口和 pprof 诊断接口令牌；`APP_ENV=production` 时必填 |
+| CORS_ALLOW_ORIGINS | (空) | 逗号分隔的允许来源；为空时保留通配 CORS 行为 |
 | REQUEST_SLOW_LOG_MS | 500 | 慢请求日志阈值（毫秒）；设为 0 时记录所有请求 |
 | ENABLE_PPROF | false | 是否注册 `/debug/pprof` 诊断接口；建议同时配置 `SUPPLEMENT_ADMIN_TOKEN` |
 | CACHE_TTL_SECONDS | 300 | 低风险读接口响应缓存 TTL；设为 0 时关闭缓存 |
+
+Docker 镜像发布在 `ghcr.io/kongmei-ovo/javinfoapi:<tag>`。当前 beta 版本为：
+
+```bash
+ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1
+```
+
+容器镜像内保留 `docs/sql`，可直接执行迁移：
+
+```bash
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1 migrate --dry-run
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1 migrate
+```
+
+完整单机部署示例在 JavHub 仓库的 `docker-compose.yml` 中，包含 JavHub、JavInfoApi 和 PostgreSQL。默认数据库名为 `r18`；如果使用外部 PostgreSQL，需要提前创建同名数据库并同步设置 `DB_HOST` / `DB_USER` / `DB_PASSWORD` / `DB_NAME`。
 
 ---
 

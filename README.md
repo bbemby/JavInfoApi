@@ -1,189 +1,219 @@
 # JavInfoApi
 
-A self-hosted metadata aggregation API with multi-source data support, optimized for high-performance queries and scalable deployment.
+JavInfoApi is a self-hosted Go metadata API backed by PostgreSQL. It serves
+high-volume r18.dev-derived metadata, supplement data, and operational endpoints
+used by JavHub.
 
 ![Go](https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-336791?logo=postgresql)
+![Docker](https://img.shields.io/badge/Docker-GHCR-2496ED?logo=docker)
 
-## Features
+## What Is Included
 
-- **Multi-Source Metadata** — Aggregates content metadata from public DMM/FANZA-compatible sources
-- **Flexible Search** — Query by ID, title, performer, maker, series, or category with full-text support
-- **High Performance** — Built with Go for concurrent request handling
-- **Rich Relationships** — Supports performers, makers, labels, series, and category associations
-- **RESTful API** — Clean API design with OpenAPI specification
+- Video search by keyword, DVD ID, performer, maker, label, series, category, and date filters
+- Detail endpoints for videos, performers, makers, labels, series, categories, directors, actors, and authors
+- Supplement management endpoints for source fetch jobs and resolved metadata
+- PostgreSQL migrations with checksum tracking
+- Health, status, metrics, request IDs, slow-query warnings, and optional pprof
+- Docker image suitable for standalone use or the JavHub compose stack
 
-## Quick Start
+## Docker Image
 
-### Prerequisites
-
-- Go 1.25+
-- PostgreSQL 15+
-
-### Installation
+Published image:
 
 ```bash
-# Clone repository
-git clone https://github.com/Kongmei-ovo/JavInfoApi.git
-cd JavInfoApi
-
-# Copy configuration
-cp .env.example .env
-# Edit .env with your database credentials
-
-# Build
-go build -o JavInfoApi ./cmd/javinfoapi
-
-# Run
-./JavInfoApi
+ghcr.io/kongmei-ovo/javinfoapi:<tag>
 ```
 
-For local development, you can also run the API directly:
+Current beta release:
 
 ```bash
-go run ./cmd/javinfoapi
+ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1
 ```
 
-The API will be available at `http://localhost:18080`.
+The image is built with a Go multi-stage Dockerfile. The runtime image contains
+only the `JavInfoApi` binary, CA certificates, timezone data, and `docs/sql`
+for migrations.
 
-### Docker
+## Configuration
 
-Build and run the API image locally:
+JavInfoApi is configured through environment variables or `.env`.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `APP_ENV` | `development` | Runtime mode. `production` enables stricter startup validation. |
+| `DB_HOST` | `localhost` | PostgreSQL host |
+| `DB_PORT` | `5432` | PostgreSQL port |
+| `DB_USER` | `kongmei` | PostgreSQL user |
+| `DB_PASSWORD` | empty | PostgreSQL password |
+| `DB_NAME` | `r18` | PostgreSQL database name |
+| `DB_MAX_CONN` | `20` | Max PostgreSQL pool connections |
+| `DB_MIN_CONN` | `5` | Min PostgreSQL pool connections |
+| `SERVER_HOST` | `0.0.0.0` | Listen address |
+| `SERVER_PORT` | `18080` | Listen port |
+| `SUPPLEMENT_ADMIN_TOKEN` | empty | Required in production; protects supplement management and pprof routes |
+| `CORS_ALLOW_ORIGINS` | empty | Comma-separated allowed origins. Empty preserves wildcard CORS behavior. |
+| `REQUEST_SLOW_LOG_MS` | `500` | Slow request log threshold in milliseconds. `0` logs every request. |
+| `ENABLE_PPROF` | `false` | Enables `/debug/pprof`; requires token in production. |
+| `CACHE_TTL_SECONDS` | `300` | TTL for low-risk read response cache. `0` disables it. |
+
+In production, set `APP_ENV=production` and a non-empty
+`SUPPLEMENT_ADMIN_TOKEN`.
+
+## Database Setup
+
+The default database name is `r18`. Create it before running the service if your
+PostgreSQL instance does not do that automatically:
 
 ```bash
-docker build -t javinfoapi:test .
+createdb -h <db-host> -U <db-user> r18
+```
+
+Apply migrations:
+
+```bash
+./scripts/migrate.sh --dry-run
+./scripts/migrate.sh
+```
+
+Inside the Docker image, use the same command through the binary:
+
+```bash
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1 migrate --dry-run
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1 migrate
+```
+
+Migrations are loaded from `docs/sql` and recorded in `schema_migrations` with
+SHA-256 checksums. If an already-applied migration file changes, startup
+verification fails; add a new migration file instead of editing applied SQL.
+
+## Standalone Docker Run
+
+Example with an external PostgreSQL database:
+
+```bash
 docker run --rm \
   -e APP_ENV=production \
   -e DB_HOST=host.docker.internal \
   -e DB_PORT=5432 \
-  -e DB_USER=kongmei \
-  -e DB_PASSWORD= \
+  -e DB_USER=javhub \
+  -e DB_PASSWORD=change-me \
   -e DB_NAME=r18 \
   -e SERVER_HOST=0.0.0.0 \
   -e SERVER_PORT=18080 \
   -e SUPPLEMENT_ADMIN_TOKEN=change-me \
+  -e CORS_ALLOW_ORIGINS=http://localhost:3000 \
   -p 18080:18080 \
-  javinfoapi:test
+  ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.1
 ```
 
-The published image is `ghcr.io/kongmei-ovo/javinfoapi:<tag>`. The image keeps
-`docs/sql` so migrations can run inside the container:
+Health check:
 
 ```bash
-docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:<tag> migrate --dry-run
+curl -fsS http://localhost:18080/health
 ```
 
-GitHub Actions builds the image on pushes to `main`, `v*` tags, and manual
-dispatch. Pull requests build for validation without pushing.
+For the full JavHub + JavInfoApi + PostgreSQL deployment, use
+`docker-compose.yml` in the JavHub repository.
 
-Run a lightweight API smoke check against a local server:
+## Local Development
 
 ```bash
-BASE_URL=http://localhost:18080 ./scripts/perf_smoke.sh
+git clone https://github.com/Kongmei-ovo/JavInfoApi.git
+cd JavInfoApi
+cp .env.example .env
 ```
 
-Capture representative PostgreSQL query plans for high-frequency API paths:
+Edit `.env`, then run:
 
 ```bash
-./scripts/explain_queries.sh
+go run ./cmd/javinfoapi migrate --dry-run
+go run ./cmd/javinfoapi migrate
+go run ./cmd/javinfoapi
 ```
 
-Run the local verification checklist before release:
+The API listens on `http://localhost:18080` by default.
+
+Build a local binary:
+
+```bash
+go build -o JavInfoApi ./cmd/javinfoapi
+./JavInfoApi
+```
+
+## Verification
 
 ```bash
 ./scripts/verify.sh
 ```
 
-Apply SQL migrations when setting up or upgrading a database:
+The verification script runs Go tests, migration dry-run checks, OpenAPI JSON
+validation, explain-query dry-run checks, and whitespace checks.
+
+Run a lightweight smoke check against a running server:
 
 ```bash
-./scripts/migrate.sh
+BASE_URL=http://localhost:18080 ./scripts/perf_smoke.sh
 ```
 
-Preview the migration files without touching the database:
+Capture representative PostgreSQL plans:
 
 ```bash
-./scripts/migrate.sh --dry-run
+./scripts/explain_queries.sh
 ```
 
-Applied migrations are recorded in `schema_migrations` with a SHA-256 checksum. Re-running migrations skips files whose recorded checksum still matches and fails fast if an already-applied file has changed.
+## API Overview
 
-## API Endpoints
+Common endpoints:
 
-### Content Search
-
-```bash
-GET /api/v1/videos/search?q=keyword          # Full-text search
-GET /api/v1/videos/search?dvd_id=ABC-123    # By DVD identifier
-GET /api/v1/videos/search?maker_id=1001     # By maker
-GET /api/v1/videos/search?actress_name=Yui # By performer name
+```text
+GET  /health
+GET  /metrics
+GET  /api/v1/status
+GET  /api/v1/stats
+GET  /api/v1/videos
+GET  /api/v1/videos/search
+GET  /api/v1/videos/{content_id}
+POST /api/v1/videos/batch
+POST /api/v1/videos/lookup
+GET  /api/v1/actresses
+GET  /api/v1/actresses/{id}
+GET  /api/v1/actresses/{id}/videos
+GET  /api/v1/makers
+GET  /api/v1/labels
+GET  /api/v1/series
+GET  /api/v1/categories
+GET  /api/v1/directors
+GET  /api/v1/actors
+GET  /api/v1/authors
 ```
 
-### Content Details
+Full endpoint details and examples are in `API.md`.
 
-```bash
-GET /api/v1/videos/{content_id}            # Full metadata
-GET /api/v1/videos?page=1&page_size=20    # Paginated list
-```
+## GitHub Actions
 
-### Reference Data
+The repository includes:
 
-```bash
-GET /api/v1/actresses        # Performer directory
-GET /api/v1/makers            # Maker directory
-GET /api/v1/labels            # Label directory
-GET /api/v1/series            # Series directory
-GET /api/v1/categories        # Category directory
-GET /api/v1/categories/stats  # Category statistics
-```
+- `CI`: starts PostgreSQL and runs `./scripts/verify.sh`
+- `CodeQL`: strict Go analysis
+- `Build Docker Image`: builds the runtime image
 
-### System
-
-```bash
-GET /api/v1/stats             # Database statistics
-GET /api/v1/status            # API, DB pool, and source runtime status
-GET /metrics                  # Prometheus-compatible process metrics
-GET /health                   # Health check
-```
-
-## Configuration
-
-Configure via environment variables or `.env` file:
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| DB_HOST | localhost | Database host |
-| DB_PORT | 5432 | Database port |
-| DB_USER | kongmei | Database user |
-| DB_PASSWORD | (empty) | Database password |
-| DB_NAME | r18 | Database name |
-| DB_MAX_CONN | 20 | Max connections |
-| DB_MIN_CONN | 5 | Min connections |
-| APP_ENV | development | Runtime environment; `production` enables stricter startup validation |
-| SERVER_HOST | 0.0.0.0 | Listen address |
-| SERVER_PORT | 18080 | Listen port |
-| SUPPLEMENT_ADMIN_TOKEN | (empty) | Admin token for supplement management endpoints; required when `APP_ENV=production` |
-| CORS_ALLOW_ORIGINS | (empty) | Comma-separated CORS origins; empty keeps the default `*` behavior |
-| REQUEST_SLOW_LOG_MS | 500 | Slow request log threshold in milliseconds; set 0 to log every request |
-| ENABLE_PPROF | false | Enable `/debug/pprof`; protected by `SUPPLEMENT_ADMIN_TOKEN` when configured |
-| CACHE_TTL_SECONDS | 300 | TTL for low-risk API response cache; set 0 to disable |
-
-`/metrics` exposes Prometheus text metrics for HTTP request counts/durations, query budget warnings, cache hit/miss/entries, and PostgreSQL pool state. Low-risk read endpoints such as `/api/v1/stats`, `/api/v1/categories/stats`, and maker/label/series/category lists use a short TTL cache by default; pass `cache=0` to bypass it. When `ENABLE_PPROF=true`, `/debug/pprof` is registered for profiling; configure `SUPPLEMENT_ADMIN_TOKEN` before exposing it outside a trusted local network. In production, startup fails unless supplement admin routes and pprof are protected by an admin token.
+Docker images are pushed to GHCR on `main`, `v*` tags, and manual workflow
+dispatch. Pull requests build for validation but do not push images.
 
 ## Project Structure
 
-```
+```text
 JavInfoApi/
-├── cmd/
-│   └── javinfoapi/  # Application entry point and package-local code
-├── docs/            # Design notes and SQL migrations
-├── scripts/         # Local verification and smoke checks
-├── API.md           # API documentation
-├── openapi.json     # OpenAPI specification
-└── .env.example     # Configuration template
+├── cmd/javinfoapi/       # application, handlers, repositories, CLI commands
+├── docs/sql/             # SQL migrations copied into the Docker image
+├── scripts/              # migration, verification, smoke, and explain helpers
+├── API.md                # API reference
+├── openapi.json          # OpenAPI specification
+├── Dockerfile            # multi-stage Go image
+└── .env.example          # local configuration template
 ```
 
 ## License
 
 MIT
-
