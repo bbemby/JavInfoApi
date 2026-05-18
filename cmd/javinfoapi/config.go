@@ -24,6 +24,7 @@ type Config struct {
 	EnablePprof          bool
 	CacheTTLSeconds      int32
 	CORSAllowOrigins     []string
+	SourceProxyURL       string
 }
 
 func loadConfig() Config {
@@ -43,7 +44,17 @@ func loadConfig() Config {
 		EnablePprof:          getEnvBool("ENABLE_PPROF", false),
 		CacheTTLSeconds:      getEnvInt("CACHE_TTL_SECONDS", 300),
 		CORSAllowOrigins:     getEnvList("CORS_ALLOW_ORIGINS"),
+		SourceProxyURL:       firstConfiguredEnv("JAVINFO_SOURCE_PROXY_URL", "SOURCE_PROXY_URL", "HTTP_PROXY", "HTTPS_PROXY"),
 	}
+}
+
+func firstConfiguredEnv(keys ...string) string {
+	for _, key := range keys {
+		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func (cfg Config) Validate() error {

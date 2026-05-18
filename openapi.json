@@ -239,7 +239,7 @@
           {
             "name": "random",
             "in": "query",
-            "description": "随机返回（random=1）。必须至少提供一个过滤条件，且过滤结果不超过 5000 条；不可与 sort_by 或 cursor 同用。",
+            "description": "随机返回（random=1）。必须至少提供一个过滤条件；小结果集严格随机，大结果集快速随机窗口；不可与 sort_by 或 cursor 同用。",
             "schema": {
               "type": "boolean"
             }
@@ -2954,6 +2954,19 @@
           },
           "service_code": {
             "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "description": "补全层异步增强简介；仅有已解析增强字段时返回"
+          },
+          "score": {
+            "type": "number",
+            "format": "double",
+            "description": "补全层异步增强评分；仅有已解析增强字段时返回"
+          },
+          "meta_provider": {
+            "type": "string",
+            "description": "summary/score 采用的补全来源"
           }
         }
       },
@@ -2987,6 +3000,13 @@
           },
           "sample_url": {
             "type": "string"
+          },
+          "sample_image_urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "补全层样张URL；derived gallery 缺失时可作为展示补充"
           },
           "maker_id": {
             "type": "integer"
@@ -3055,6 +3075,19 @@
             "items": {
               "$ref": "#/components/schemas/Author"
             }
+          },
+          "summary": {
+            "type": "string",
+            "description": "补全层异步增强简介；缺失时字段省略"
+          },
+          "score": {
+            "type": "number",
+            "format": "double",
+            "description": "补全层异步增强评分；缺失时字段省略"
+          },
+          "meta_provider": {
+            "type": "string",
+            "description": "summary/score 采用的补全来源"
           }
         }
       },

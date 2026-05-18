@@ -32,6 +32,13 @@ func (r fakeResolvedVideoRow) Scan(dest ...any) error {
 				v := r.values[i].(int)
 				*target = &v
 			}
+		case **float64:
+			if r.values[i] == nil {
+				*target = nil
+			} else {
+				v := r.values[i].(float64)
+				*target = &v
+			}
 		case *interface{}:
 			*target = r.values[i]
 		default:
@@ -57,6 +64,9 @@ func TestScanResolvedVideoRowIncludesFullAndThumbCovers(t *testing.T) {
 		time.Date(2026, 7, 8, 0, 0, 0, 0, time.UTC),
 		"https://pics.dmm.co.jp/mono/movie/adult/125umd1010/125umd1010ps.jpg",
 		"https://pics.dmm.co.jp/mono/movie/adult/125umd1010/125umd1010pl.jpg",
+		"detail summary",
+		4.5,
+		"mgstage",
 		service,
 		"supplement",
 	}}
@@ -73,5 +83,14 @@ func TestScanResolvedVideoRowIncludesFullAndThumbCovers(t *testing.T) {
 	}
 	if got.JacketFullURL == nil || *got.JacketFullURL != "https://pics.dmm.co.jp/mono/movie/adult/125umd1010/125umd1010pl.jpg" {
 		t.Fatalf("full = %+v", got.JacketFullURL)
+	}
+	if got.Summary == nil || *got.Summary != "detail summary" {
+		t.Fatalf("summary = %+v", got.Summary)
+	}
+	if got.Score == nil || *got.Score != 4.5 {
+		t.Fatalf("score = %+v", got.Score)
+	}
+	if got.MetaProvider == nil || *got.MetaProvider != "mgstage" {
+		t.Fatalf("meta provider = %+v", got.MetaProvider)
 	}
 }

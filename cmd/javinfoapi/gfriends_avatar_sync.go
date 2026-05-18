@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,12 +18,19 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const defaultGfriendsFiletreeURL = "https://raw.githubusercontent.com/Kongmei-ovo/gfriends/master/Filetree.json"
-const gfriendsAvatarBaseURL = "https://cdn.jsdelivr.net/gh/Kongmei-ovo/gfriends@master/Content"
+const defaultGfriendsFiletreeURL = "https://raw.githubusercontent.com/gfriends/gfriends/master/Filetree.json"
+const gfriendsAvatarBaseURL = "https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/Content"
+
+const (
+	gfriendsConflictPolicyInputer = "inputer"
+	gfriendsConflictPolicyUnique  = "unique"
+)
 
 type gfriendsSyncOptions struct {
 	Apply               bool
 	IncludeRomajiUnique bool
+	ReplaceExisting     bool
+	ConflictPolicy      string
 	FilePath            string
 	FiletreeURL         string
 	Output              io.Writer
@@ -61,7 +69,7 @@ type gfriendsFiletree struct {
 	Information struct {
 		Timestamp *float64 `json:"Timestamp"`
 	} `json:"Information"`
-	Content map[string]map[string]string `json:"Content"`
+	Entries []gfriendsEntry
 }
 
 type gfriendsEntry struct {
@@ -73,6 +81,10 @@ type gfriendsEntry struct {
 type gfriendsMatchIndex map[string][]gfriendsEntry
 
 func planGfriendsAvatarOverrides(reader io.Reader, actresses []gfriendsActressSource, opts gfriendsSyncOptions) (gfriendsSyncResult, error) {
+	conflictPolicy, err := normalizeGfriendsConflictPolicy(opts.ConflictPolicy)
+	if err != nil {
+		return gfriendsSyncResult{}, err
+	}
 	tree, err := parseGfriendsFiletree(reader)
 	if err != nil {
 		return gfriendsSyncResult{}, err
@@ -84,11 +96,11 @@ func planGfriendsAvatarOverrides(reader io.Reader, actresses []gfriendsActressSo
 	}
 
 	for _, actress := range actresses {
-		if strings.TrimSpace(actress.ImageURL) != "" {
+		if strings.TrimSpace(actress.ImageURL) != "" && !opts.ReplaceExisting {
 			result.Rejections["has_image"]++
 			continue
 		}
-		match, reason := matchGfriendsActress(actress, exactIndex, compactIndex, opts.IncludeRomajiUnique)
+		match, reason := matchGfriendsActress(actress, exactIndex, compactIndex, opts.IncludeRomajiUnique, conflictPolicy)
 		if reason != "" {
 			result.Rejections[reason]++
 			continue
@@ -118,38 +130,119 @@ func planGfriendsAvatarOverrides(reader io.Reader, actresses []gfriendsActressSo
 	return result, nil
 }
 
+func normalizeGfriendsConflictPolicy(policy string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(policy)) {
+	case "", gfriendsConflictPolicyInputer:
+		return gfriendsConflictPolicyInputer, nil
+	case gfriendsConflictPolicyUnique:
+		return gfriendsConflictPolicyUnique, nil
+	default:
+		return "", fmt.Errorf("unsupported gfriends conflict policy: %s", policy)
+	}
+}
+
 func parseGfriendsFiletree(reader io.Reader) (gfriendsFiletree, error) {
 	decoder := json.NewDecoder(reader)
-	var tree gfriendsFiletree
-	if err := decoder.Decode(&tree); err != nil {
-		return tree, fmt.Errorf("parse gfriends filetree: %w", err)
+	var raw struct {
+		Information struct {
+			Timestamp *float64 `json:"Timestamp"`
+		} `json:"Information"`
+		Content json.RawMessage `json:"Content"`
 	}
-	if len(tree.Content) == 0 {
+	if err := decoder.Decode(&raw); err != nil {
+		return gfriendsFiletree{}, fmt.Errorf("parse gfriends filetree: %w", err)
+	}
+	entries, err := parseOrderedGfriendsContent(raw.Content)
+	if err != nil {
+		return gfriendsFiletree{}, err
+	}
+	tree := gfriendsFiletree{Information: raw.Information, Entries: entries}
+	if len(tree.Entries) == 0 {
 		return tree, fmt.Errorf("parse gfriends filetree: empty Content")
 	}
 	return tree, nil
 }
 
+func parseOrderedGfriendsContent(raw json.RawMessage) ([]gfriendsEntry, error) {
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("parse gfriends filetree: empty Content")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	token, err := decoder.Token()
+	if err != nil {
+		return nil, fmt.Errorf("parse gfriends filetree Content: %w", err)
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '{' {
+		return nil, fmt.Errorf("parse gfriends filetree Content: expected object")
+	}
+
+	entries := []gfriendsEntry{}
+	for decoder.More() {
+		companyToken, err := decoder.Token()
+		if err != nil {
+			return nil, fmt.Errorf("parse gfriends filetree company: %w", err)
+		}
+		company, ok := companyToken.(string)
+		if !ok {
+			return nil, fmt.Errorf("parse gfriends filetree company: expected string")
+		}
+		token, err = decoder.Token()
+		if err != nil {
+			return nil, fmt.Errorf("parse gfriends filetree company files: %w", err)
+		}
+		if delim, ok := token.(json.Delim); !ok || delim != '{' {
+			return nil, fmt.Errorf("parse gfriends filetree company files: expected object")
+		}
+		for decoder.More() {
+			aliasToken, err := decoder.Token()
+			if err != nil {
+				return nil, fmt.Errorf("parse gfriends filetree alias: %w", err)
+			}
+			alias, ok := aliasToken.(string)
+			if !ok {
+				return nil, fmt.Errorf("parse gfriends filetree alias: expected string")
+			}
+			var target string
+			if err := decoder.Decode(&target); err != nil {
+				return nil, fmt.Errorf("parse gfriends filetree target: %w", err)
+			}
+			entries = append(entries, gfriendsEntry{Company: company, Alias: alias, Target: target})
+		}
+		token, err = decoder.Token()
+		if err != nil {
+			return nil, fmt.Errorf("parse gfriends filetree company close: %w", err)
+		}
+		if delim, ok := token.(json.Delim); !ok || delim != '}' {
+			return nil, fmt.Errorf("parse gfriends filetree company close: expected object end")
+		}
+	}
+	token, err = decoder.Token()
+	if err != nil {
+		return nil, fmt.Errorf("parse gfriends filetree Content close: %w", err)
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '}' {
+		return nil, fmt.Errorf("parse gfriends filetree Content close: expected object end")
+	}
+	return entries, nil
+}
+
 func buildGfriendsMatchIndexes(tree gfriendsFiletree) (gfriendsMatchIndex, gfriendsMatchIndex) {
 	exactIndex := gfriendsMatchIndex{}
 	compactIndex := gfriendsMatchIndex{}
-	for company, files := range tree.Content {
-		for alias, target := range files {
-			aliasName := stripJPGExtension(alias)
-			names := []string{aliasName, stripImageNumberSuffix(aliasName)}
-			entry := gfriendsEntry{Company: company, Alias: alias, Target: target}
-			seen := map[string]bool{}
-			for _, name := range names {
-				exactKey := normalizeGfriendsName(name)
-				if exactKey != "" && !seen["e:"+exactKey] {
-					exactIndex[exactKey] = append(exactIndex[exactKey], entry)
-					seen["e:"+exactKey] = true
-				}
-				compactKey := compactGfriendsName(name)
-				if compactKey != "" && !seen["c:"+compactKey] {
-					compactIndex[compactKey] = append(compactIndex[compactKey], entry)
-					seen["c:"+compactKey] = true
-				}
+	for _, entry := range tree.Entries {
+		aliasName := stripJPGExtension(entry.Alias)
+		names := []string{aliasName, stripImageNumberSuffix(aliasName)}
+		seen := map[string]bool{}
+		for _, name := range names {
+			exactKey := normalizeGfriendsName(name)
+			if exactKey != "" && !seen["e:"+exactKey] {
+				exactIndex[exactKey] = append(exactIndex[exactKey], entry)
+				seen["e:"+exactKey] = true
+			}
+			compactKey := compactGfriendsName(name)
+			if compactKey != "" && !seen["c:"+compactKey] {
+				compactIndex[compactKey] = append(compactIndex[compactKey], entry)
+				seen["c:"+compactKey] = true
 			}
 		}
 	}
@@ -162,7 +255,7 @@ type gfriendsActressMatch struct {
 	entry gfriendsEntry
 }
 
-func matchGfriendsActress(actress gfriendsActressSource, exactIndex gfriendsMatchIndex, compactIndex gfriendsMatchIndex, includeRomaji bool) (gfriendsActressMatch, string) {
+func matchGfriendsActress(actress gfriendsActressSource, exactIndex gfriendsMatchIndex, compactIndex gfriendsMatchIndex, includeRomaji bool, conflictPolicy string) (gfriendsActressMatch, string) {
 	fields := []struct {
 		name  string
 		value string
@@ -178,24 +271,56 @@ func matchGfriendsActress(actress gfriendsActressSource, exactIndex gfriendsMatc
 	}
 
 	for _, field := range fields {
-		value := strings.TrimSpace(field.value)
-		if value == "" {
-			continue
-		}
-		if entry, ok, ambiguous := uniqueGfriendsEntry(exactIndex[normalizeGfriendsName(value)]); ok || ambiguous {
-			if ambiguous {
-				return gfriendsActressMatch{}, "ambiguous_name"
+		for _, value := range gfriendsNameCandidates(field.value) {
+			if entry, ok, ambiguous := selectGfriendsEntry(exactIndex[normalizeGfriendsName(value)], conflictPolicy); ok || ambiguous {
+				if ambiguous {
+					return gfriendsActressMatch{}, "ambiguous_name"
+				}
+				return gfriendsActressMatch{field: field.name, name: value, entry: entry}, ""
 			}
-			return gfriendsActressMatch{field: field.name, name: value, entry: entry}, ""
-		}
-		if entry, ok, ambiguous := uniqueGfriendsEntry(compactIndex[compactGfriendsName(value)]); ok || ambiguous {
-			if ambiguous {
-				return gfriendsActressMatch{}, "ambiguous_name"
+			if entry, ok, ambiguous := selectGfriendsEntry(compactIndex[compactGfriendsName(value)], conflictPolicy); ok || ambiguous {
+				if ambiguous {
+					return gfriendsActressMatch{}, "ambiguous_name"
+				}
+				return gfriendsActressMatch{field: field.name, name: value, entry: entry}, ""
 			}
-			return gfriendsActressMatch{field: field.name, name: value, entry: entry}, ""
 		}
 	}
 	return gfriendsActressMatch{}, "no_match"
+}
+
+func gfriendsNameCandidates(value string) []string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return nil
+	}
+	candidates := []string{trimmed}
+	withoutParenthetical := stripGfriendsParentheticalAlias(trimmed)
+	if withoutParenthetical != "" && withoutParenthetical != trimmed {
+		candidates = append(candidates, withoutParenthetical)
+	}
+	return candidates
+}
+
+var (
+	gfriendsFullWidthParentheticalPattern = regexp.MustCompile(`（.*?）`)
+	gfriendsASCIIParentheticalPattern     = regexp.MustCompile(`\(.*?\)`)
+)
+
+func stripGfriendsParentheticalAlias(value string) string {
+	value = gfriendsFullWidthParentheticalPattern.ReplaceAllString(value, "")
+	value = gfriendsASCIIParentheticalPattern.ReplaceAllString(value, "")
+	return strings.TrimSpace(value)
+}
+
+func selectGfriendsEntry(entries []gfriendsEntry, conflictPolicy string) (gfriendsEntry, bool, bool) {
+	if conflictPolicy == gfriendsConflictPolicyInputer {
+		if len(entries) == 0 {
+			return gfriendsEntry{}, false, false
+		}
+		return entries[len(entries)-1], true, false
+	}
+	return uniqueGfriendsEntry(entries)
 }
 
 func uniqueGfriendsEntry(entries []gfriendsEntry) (gfriendsEntry, bool, bool) {
@@ -314,31 +439,43 @@ func runGfriendsAvatarSync(ctx context.Context, cfg Config, opts gfriendsSyncOpt
 	}
 	defer dbPool.Close()
 
-	reader, err := loadGfriendsFiletree(ctx, opts)
+	result, written, err := syncGfriendsAvatarOverrides(ctx, dbPool, opts)
 	if err != nil {
 		return err
 	}
-	defer reader.Close()
-
-	actresses, err := fetchGfriendsActresses(ctx, dbPool)
-	if err != nil {
-		return err
-	}
-	result, err := planGfriendsAvatarOverrides(reader, actresses, opts)
-	if err != nil {
-		return err
-	}
-
 	if opts.Apply {
-		if err := writeGfriendsAvatarOverrides(ctx, dbPool, result.Overrides); err != nil {
-			return err
-		}
-		fmt.Fprintf(output, "applied gfriends avatar overrides: %d\n", len(result.Overrides))
+		fmt.Fprintf(output, "applied gfriends avatar overrides: %d\n", written)
 	} else {
 		fmt.Fprintln(output, "dry-run: no database changes were written")
 	}
 	printGfriendsSyncSummary(output, result, opts)
 	return nil
+}
+
+func syncGfriendsAvatarOverrides(ctx context.Context, dbPool *pgxpool.Pool, opts gfriendsSyncOptions) (gfriendsSyncResult, int, error) {
+	reader, err := loadGfriendsFiletree(ctx, opts)
+	if err != nil {
+		return gfriendsSyncResult{}, 0, err
+	}
+	defer reader.Close()
+
+	actresses, err := fetchGfriendsActresses(ctx, dbPool)
+	if err != nil {
+		return gfriendsSyncResult{}, 0, err
+	}
+	result, err := planGfriendsAvatarOverrides(reader, actresses, opts)
+	if err != nil {
+		return gfriendsSyncResult{}, 0, err
+	}
+
+	written := 0
+	if opts.Apply {
+		written, err = writeGfriendsAvatarOverrides(ctx, dbPool, result.Overrides)
+		if err != nil {
+			return gfriendsSyncResult{}, written, err
+		}
+	}
+	return result, written, nil
 }
 
 func printGfriendsSyncSummary(output io.Writer, result gfriendsSyncResult, opts gfriendsSyncOptions) {
@@ -349,6 +486,11 @@ func printGfriendsSyncSummary(output io.Writer, result gfriendsSyncResult, opts 
 	fmt.Fprintf(output, "planned_overrides=%d\n", len(result.Overrides))
 	fmt.Fprintf(output, "planned_actor_video_links=%d\n", totalLinks)
 	fmt.Fprintf(output, "include_romaji_unique=%t\n", opts.IncludeRomajiUnique)
+	fmt.Fprintf(output, "replace_existing=%t\n", opts.ReplaceExisting)
+	conflictPolicy, err := normalizeGfriendsConflictPolicy(opts.ConflictPolicy)
+	if err == nil {
+		fmt.Fprintf(output, "conflict_policy=%s\n", conflictPolicy)
+	}
 	if result.Timestamp != nil {
 		fmt.Fprintf(output, "gfriends_timestamp=%f\n", *result.Timestamp)
 	}
@@ -422,13 +564,14 @@ func fetchGfriendsActresses(ctx context.Context, pool *pgxpool.Pool) ([]gfriends
 	return actresses, rows.Err()
 }
 
-func writeGfriendsAvatarOverrides(ctx context.Context, pool *pgxpool.Pool, overrides []gfriendsAvatarOverride) error {
+func writeGfriendsAvatarOverrides(ctx context.Context, pool *pgxpool.Pool, overrides []gfriendsAvatarOverride) (int, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback(ctx)
 
+	written := 0
 	for _, override := range overrides {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO actress_avatar_overrides (
@@ -460,8 +603,9 @@ func writeGfriendsAvatarOverrides(ctx context.Context, pool *pgxpool.Pool, overr
 			override.GfriendsTimestamp,
 		)
 		if err != nil {
-			return err
+			return written, err
 		}
+		written++
 	}
-	return tx.Commit(ctx)
+	return written, tx.Commit(ctx)
 }

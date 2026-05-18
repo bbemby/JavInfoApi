@@ -58,6 +58,28 @@ func (r *supplementRepository) CreateSupplementMovieDetailJob(ctx context.Contex
 	return job, false, err
 }
 
+func (r *supplementRepository) CreateGfriendsAvatarSyncJob(ctx context.Context) (SupplementJob, bool, error) {
+	if existing, err := r.GetActiveSupplementGlobalJob(ctx, gfriendsSourceName, gfriendsAvatarSyncJobType, gfriendsAvatarSyncJobKey); err == nil {
+		return existing, true, nil
+	} else if err != pgx.ErrNoRows {
+		return SupplementJob{}, false, err
+	}
+
+	job, err := scanSupplementJob(r.pool.QueryRow(ctx, `
+		INSERT INTO source_fetch_jobs (source, job_type, source_movie_id, status, created_at)
+		VALUES ($1,$2,$3,'queued',NOW())
+		RETURNING id, source, job_type, local_actress_id, source_actor_id, source_actor_name, source_movie_id,
+			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
+			supplement_created, matched_r18, resolved_refreshed, attempt_count, next_run_at, created_at
+	`, gfriendsSourceName, gfriendsAvatarSyncJobType, gfriendsAvatarSyncJobKey))
+	if err != nil {
+		if existing, existingErr := r.GetActiveSupplementGlobalJob(ctx, gfriendsSourceName, gfriendsAvatarSyncJobType, gfriendsAvatarSyncJobKey); existingErr == nil {
+			return existing, true, nil
+		}
+	}
+	return job, false, err
+}
+
 func (r *supplementRepository) setSupplementJobLocalActressID(ctx context.Context, jobID int64, localActressID int) (SupplementJob, error) {
 	return scanSupplementJob(r.pool.QueryRow(ctx, `
 		UPDATE source_fetch_jobs
@@ -91,6 +113,18 @@ func (r *supplementRepository) GetActiveSupplementMovieDetailJob(ctx context.Con
 		ORDER BY created_at DESC, id DESC
 		LIMIT 1
 	`, source, sourceMovieID))
+}
+
+func (r *supplementRepository) GetActiveSupplementGlobalJob(ctx context.Context, source, jobType, sourceMovieID string) (SupplementJob, error) {
+	return scanSupplementJob(r.pool.QueryRow(ctx, `
+		SELECT id, source, job_type, local_actress_id, source_actor_id, source_actor_name, source_movie_id,
+			status, started_at, finished_at, last_error, total_found, inserted_count, updated_count,
+			supplement_created, matched_r18, resolved_refreshed, attempt_count, next_run_at, created_at
+		FROM source_fetch_jobs
+		WHERE source = $1 AND job_type = $2 AND source_movie_id = $3 AND status IN ('queued', 'running')
+		ORDER BY created_at DESC, id DESC
+		LIMIT 1
+	`, source, jobType, sourceMovieID))
 }
 
 func (r *supplementRepository) ClaimNextSupplementJob(ctx context.Context) (SupplementJob, error) {
@@ -170,6 +204,17 @@ func (r *supplementRepository) MarkSupplementMovieDetailJobSucceeded(ctx context
 			supplement_created = 0, matched_r18 = 0, resolved_refreshed = $3, last_error = $6
 		WHERE id = $1 AND status = 'running'
 	`, jobID, result.SourceMovieID, result.ResolvedRefreshed, totalFound, insertedCount, nullableTruncatedString(warning, 4000))
+	return err
+}
+
+func (r *supplementRepository) MarkGfriendsAvatarSyncJobSucceeded(ctx context.Context, jobID int64, totalFound, insertedCount, updatedCount, validCount int) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE source_fetch_jobs
+		SET status = 'succeeded', finished_at = NOW(),
+			total_found = $2, inserted_count = $3, updated_count = $4,
+			supplement_created = 0, matched_r18 = $5, resolved_refreshed = 0, last_error = NULL
+		WHERE id = $1 AND status = 'running'
+	`, jobID, totalFound, insertedCount, updatedCount, validCount)
 	return err
 }
 

@@ -14,6 +14,7 @@ type Video struct {
 	RuntimeMins     *int       `json:"runtime_mins,omitempty"`
 	ReleaseDate     *string    `json:"release_date,omitempty"`
 	SampleURL       *string    `json:"sample_url,omitempty"`
+	SampleImageURLs []string   `json:"sample_image_urls,omitempty"`
 	MakerID         *int       `json:"maker_id,omitempty"`
 	LabelID         *int       `json:"label_id,omitempty"`
 	SeriesID        *int       `json:"series_id,omitempty"`
@@ -31,6 +32,9 @@ type Video struct {
 	Directors       []Director `json:"directors,omitempty"`
 	Actors          []Actor    `json:"actors,omitempty"`
 	Authors         []Author   `json:"authors,omitempty"`
+	Summary         *string    `json:"summary,omitempty"`
+	Score           *float64   `json:"score,omitempty"`
+	MetaProvider    *string    `json:"meta_provider,omitempty"`
 }
 
 // Actress represents an actress

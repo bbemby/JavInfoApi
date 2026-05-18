@@ -160,6 +160,62 @@ func TestMovieDetailAllServiceTimesOutSlowProviderWithoutFailingFastProvider(t *
 	}
 }
 
+func TestMovieDetailAllServiceDefaultTimeoutAllowsProxyBackedSources(t *testing.T) {
+	service := NewMovieDetailAllService(&fakeMovieDetailStore{}, nil, nil)
+
+	if service.providerTimeout < 20*time.Second {
+		t.Fatalf("provider timeout = %s, want enough headroom for proxy-backed sources", service.providerTimeout)
+	}
+}
+
+func TestMovieDetailAllServiceTreatsCoolingDownProviderAsPartialRetry(t *testing.T) {
+	previous := supplementSourceHealth
+	manager := NewSourceHealthManager()
+	supplementSourceHealth = manager
+	t.Cleanup(func() {
+		supplementSourceHealth = previous
+	})
+	now := time.Date(2026, 5, 17, 8, 0, 0, 0, time.UTC)
+	manager.now = func() time.Time { return now }
+	for i := 0; i < sourceHealthCooldownFailures; i++ {
+		manager.RecordFailure(fanzaSourceName, errors.New("context deadline exceeded"))
+	}
+
+	jav321Provider := &fakeDetailProvider{
+		source: jav321SourceName,
+		detail: MovieDetail{
+			SourceMovieID:    "miaa00935",
+			RawNumber:        "MIAA-935",
+			NormalizedNumber: "MIAA935",
+			DisplayNumber:    "MIAA-935",
+			Title:            "jav321 detail",
+			CoverURL:         "https://example.test/jav321.jpg",
+			FetchedAt:        time.Now().UTC(),
+		},
+	}
+	fanzaProvider := &fakeDetailProvider{source: fanzaSourceName}
+	service := NewMovieDetailAllService(
+		&fakeMovieDetailStore{},
+		[]DetailProvider{fanzaProvider, jav321Provider},
+		nil,
+	)
+
+	result, err := service.EnrichMovie(context.Background(), "MIAA-935")
+	var partialErr *partialMovieDetailRetryError
+	if !errors.As(err, &partialErr) {
+		t.Fatalf("EnrichMovie error = %v, want partial retry error", err)
+	}
+	if result.TotalFound != 1 || result.ProviderStatus[jav321SourceName] != "succeeded" {
+		t.Fatalf("result = %+v, want jav321 success", result)
+	}
+	if result.ProviderStatus[fanzaSourceName] != "cooling_down" {
+		t.Fatalf("provider status = %+v, want fanza cooling_down", result.ProviderStatus)
+	}
+	if fanzaProvider.sourceMovieID != "" {
+		t.Fatalf("fanza detail should not run while cooling down, got %q", fanzaProvider.sourceMovieID)
+	}
+}
+
 func TestMovieDetailAllServiceSkipsLowConfidenceSearchCandidate(t *testing.T) {
 	fanzaProvider := &fakeDetailProvider{source: fanzaSourceName}
 	searchProvider := &fakeSearchProvider{

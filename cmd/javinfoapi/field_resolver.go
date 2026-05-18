@@ -117,6 +117,10 @@ func resolverPriorityFieldName(fieldName string) string {
 		return "actresses"
 	case "sample_image_urls", "sample_movie_url":
 		return "samples"
+	case "score":
+		return "score"
+	case "summary":
+		return "summary"
 	default:
 		return fieldName
 	}
@@ -152,6 +156,8 @@ func supplementDynamicFieldPrioritySQL() string {
 		"actor_names",
 		"sample_image_urls",
 		"sample_movie_url",
+		"summary",
+		"score",
 	}
 	parts := []string{"CASE field_name"}
 	for _, field := range fields {

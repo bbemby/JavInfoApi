@@ -117,6 +117,7 @@ func (c *MGStageClient) convertDetail(sourceMovieID, detailURL string, raw []byt
 		SeriesName:       fields["シリーズ"],
 		CategoryNames:    nonNilStringSlice(mgstageLinkedOrSplitList(fields["ジャンル"])),
 		ActorNames:       nonNilStringSlice(mgstageLinkedOrSplitList(fields["出演"])),
+		Summary:          mgstageMetaContent(text, "og:description"),
 		CoverURL:         coverURL,
 		CoverThumbURL:    c.absoluteURL(mgstageFirstImage(text)),
 		SampleImageURLs:  sampleImages,
@@ -245,6 +246,15 @@ func mgstageTitle(text string) string {
 				return title
 			}
 		}
+	}
+	return ""
+}
+
+func mgstageMetaContent(text, property string) string {
+	pattern := fmt.Sprintf(`(?is)<meta[^>]+property=["']%s["'][^>]+content=["']([^"']*)["']`, regexp.QuoteMeta(property))
+	matches := regexp.MustCompile(pattern).FindStringSubmatch(text)
+	if len(matches) == 2 {
+		return mgstageCleanHTML(matches[1])
 	}
 	return ""
 }

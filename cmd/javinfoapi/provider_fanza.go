@@ -131,10 +131,12 @@ func (c *FANZAClient) convertMonoDetail(sourceMovieID, detailURL string, raw []b
 		SeriesName:       fields["シリーズ"],
 		CategoryNames:    categories,
 		ActorNames:       actors,
+		Summary:          fanzaMetaContent(text, "og:description"),
 		CoverURL:         coverURL,
 		CoverThumbURL:    coverThumbURL,
 		SampleImageURLs:  sampleImageURLs,
 		SampleMovieURL:   fanzaSampleMovie(text),
+		Score:            fanzaReviewScore(text),
 		RawData:          rawData,
 		FetchedAt:        time.Now().UTC(),
 	}
@@ -390,6 +392,25 @@ func fanzaMetaContent(text, property string) string {
 		return html.UnescapeString(strings.TrimSpace(matches[1]))
 	}
 	return ""
+}
+
+func fanzaReviewScore(text string) *float64 {
+	patterns := []string{
+		`(?is)(?:&quot;|"|')review_star_avg(?:&quot;|"|')\s*:\s*(?:&quot;|"|')?([0-9]+(?:\.[0-9]+)?)`,
+		`(?is)<p[^>]+class=["'][^"']*dcd-review__average__point[^"']*["'][^>]*>\s*([0-9]+(?:\.[0-9]+)?)\s*</p>`,
+	}
+	for _, pattern := range patterns {
+		matches := regexp.MustCompile(pattern).FindStringSubmatch(text)
+		if len(matches) != 2 {
+			continue
+		}
+		score, err := strconv.ParseFloat(matches[1], 64)
+		if err != nil || score <= 0 {
+			continue
+		}
+		return &score
+	}
+	return nil
 }
 
 func fanzaFirstImage(text string) string {

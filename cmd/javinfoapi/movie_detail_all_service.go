@@ -9,7 +9,7 @@ import (
 )
 
 const autoDetailCandidateConfidence = 0.90
-const defaultMovieDetailAllProviderTimeout = 6 * time.Second
+const defaultMovieDetailAllProviderTimeout = 20 * time.Second
 
 type MovieDetailAllService struct {
 	store           MovieDetailStore
@@ -148,6 +148,7 @@ func (s *MovieDetailAllService) EnrichMovie(ctx context.Context, sourceMovieID s
 		if taskResult.err != nil {
 			if isCoolingDownSourceError(taskResult.err) {
 				summary.ProviderStatus[taskResult.source] = "cooling_down"
+				hasRetryableError = true
 			} else if isContextCancellationError(taskResult.err) {
 				summary.ProviderStatus[taskResult.source] = "canceled"
 			} else if isSourceBudgetWaitError(taskResult.err) {

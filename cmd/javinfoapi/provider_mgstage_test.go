@@ -68,6 +68,9 @@ func TestMGStageFetchMovieDetailFromHTML(t *testing.T) {
 	if len(detail.ActorNames) != 1 || detail.ActorNames[0] != "糸井瑠花" {
 		t.Fatalf("actors = %+v", detail.ActorNames)
 	}
+	if detail.Summary != "detail summary" {
+		t.Fatalf("summary = %q, want detail summary", detail.Summary)
+	}
 	if detail.CoverURL != server.URL+"/images/umd1010-cover.jpg" {
 		t.Fatalf("cover = %q", detail.CoverURL)
 	}

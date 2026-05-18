@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -64,6 +65,7 @@ func listCategories(c *gin.Context) {
 		return listSimpleEntityData(c.Request.Context(), c, "derived_category", []string{"name_en", "name_ja"}, func(rows pgx.Rows) (interface{}, error) {
 			var cat Category
 			err := rows.Scan(&cat.ID, &cat.NameEn, &cat.NameJa)
+			cat.NameEn = decensorCategoryName(cat.NameEn)
 			return cat, err
 		})
 	})
@@ -146,10 +148,16 @@ func getCategoryStatsData(ctx context.Context) (interface{}, int) {
 	for rows.Next() {
 		var cat CategoryWithCount
 		if err := rows.Scan(&cat.ID, &cat.NameEn, &cat.NameJa, &cat.VideoCount); err == nil {
+			cat.NameEn = decensorCategoryName(cat.NameEn)
 			categories = append(categories, cat)
 		}
 	}
 	return categories, http.StatusOK
+}
+
+func decensorCategoryName(name string) string {
+	name = strings.ReplaceAll(name, "D***k Girl", "Drunk Girl")
+	return decensor(name)
 }
 
 func getStats(c *gin.Context) {

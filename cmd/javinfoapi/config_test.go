@@ -46,3 +46,28 @@ func TestGetEnvListTrimsAndDropsBlankValues(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigReadsSourceProxyURL(t *testing.T) {
+	t.Setenv("JAVINFO_SOURCE_PROXY_URL", " http://127.0.0.1:1082 ")
+	t.Setenv("SOURCE_PROXY_URL", "http://fallback.test:1080")
+
+	cfg := loadConfig()
+
+	if cfg.SourceProxyURL != "http://127.0.0.1:1082" {
+		t.Fatalf("SourceProxyURL = %q", cfg.SourceProxyURL)
+	}
+}
+
+func TestConfigureRuntimeFromConfigAppliesConfiguredSourceProxy(t *testing.T) {
+	restore := setSourceProxyURLForTest("")
+	defer restore()
+
+	configureRuntimeFromConfig(Config{
+		CacheTTLSeconds: 300,
+		SourceProxyURL:  "http://proxy.test:1080",
+	})
+
+	if got := getSourceProxyURL(); got != "http://proxy.test:1080" {
+		t.Fatalf("source proxy url = %q", got)
+	}
+}

@@ -140,3 +140,44 @@ func TestSupplementOnlyResolvedActressSQLUsesResolvedFieldValues(t *testing.T) {
 		}
 	}
 }
+
+func TestMatchedR18ResolvedActressSQLUsesBaseFieldsBeforeSupplementFallback(t *testing.T) {
+	got := matchedR18ResolvedActressSQL()
+	for _, want := range []string{
+		"COALESCE(v.runtime_mins, runtime_field.field_value::integer)",
+		"COALESCE(v.release_date, release_field.field_value::date, sm.release_date)",
+		"COALESCE(v.jacket_thumb_url, cover_thumb_field.field_value, cover_field.field_value, sm.cover_url)",
+		"COALESCE(v.jacket_full_url, cover_field.field_value, sm.cover_url)",
+		"COALESCE(v.sample_url, sample_field.field_value)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("matched r18 SQL missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestRefreshResolvedMovieSQLHandlesMatchedAndSupplementOnlyMovies(t *testing.T) {
+	got := refreshResolvedMovieSQL()
+	for _, want := range []string{
+		"CASE WHEN sm.matched_content_id IS NOT NULL THEN 'r18:' || v.content_id ELSE 'supp:' || sm.id::text END",
+		"COALESCE(v.runtime_mins, runtime_field.field_value::integer)",
+		"COALESCE(v.release_date, release_field.field_value::date, sm.release_date)",
+		"COALESCE(v.jacket_thumb_url, cover_thumb_field.field_value, cover_field.field_value, sm.cover_url)",
+		"COALESCE(v.jacket_full_url, cover_field.field_value, sm.cover_url)",
+		"COALESCE(v.sample_url, sample_field.field_value)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("refresh resolved movie SQL missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestSupplementDynamicFieldPrioritySQLIncludesEnhancementFields(t *testing.T) {
+	got := supplementDynamicFieldPrioritySQL()
+	if !strings.Contains(got, "WHEN 'summary' THEN CASE source") {
+		t.Fatalf("dynamic priority SQL = %q, want summary field branch", got)
+	}
+	if !strings.Contains(got, "WHEN 'score' THEN CASE source") {
+		t.Fatalf("dynamic priority SQL = %q, want score field branch", got)
+	}
+}

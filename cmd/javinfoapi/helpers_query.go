@@ -81,6 +81,22 @@ func parseIncludeTotal(c *gin.Context) (bool, bool) {
 	}
 }
 
+func parseBoolQuery(c *gin.Context, key string, defaultVal bool) (bool, bool) {
+	raw := strings.TrimSpace(c.Query(key))
+	if raw == "" {
+		return defaultVal, true
+	}
+	switch strings.ToLower(raw) {
+	case "1", "true", "t", "yes", "y", "on":
+		return true, true
+	case "0", "false", "f", "no", "n", "off":
+		return false, true
+	default:
+		writeBadRequest(c, key+" must be a boolean")
+		return false, false
+	}
+}
+
 func parseOptionalBoolQuery(c *gin.Context, key string) *bool {
 	raw := c.Query(key)
 	if raw == "" {

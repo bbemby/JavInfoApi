@@ -36,6 +36,8 @@ type MovieDetail struct {
 	SeriesName       string
 	CategoryNames    []string
 	ActorNames       []string
+	Summary          string
+	Score            *float64
 	CoverURL         string
 	CoverThumbURL    string
 	SampleImageURLs  []string
@@ -299,6 +301,8 @@ type SupplementMovieSourceDetail struct {
 	MakerName        *string   `json:"maker_name,omitempty"`
 	LabelName        *string   `json:"label_name,omitempty"`
 	SeriesName       *string   `json:"series_name,omitempty"`
+	Summary          *string   `json:"summary,omitempty"`
+	Score            *float64  `json:"score,omitempty"`
 	Genres           []string  `json:"genres,omitempty"`
 	ActorNames       []string  `json:"actor_names,omitempty"`
 	SampleImageURLs  []string  `json:"sample_image_urls,omitempty"`

@@ -110,6 +110,36 @@ func TestSourceHealthManagerManualPauseAndResume(t *testing.T) {
 	}
 }
 
+func TestNextAllDetailSourcesAvailableAtRequiresEverySourceCoolingDown(t *testing.T) {
+	previous := supplementSourceHealth
+	manager := NewSourceHealthManager()
+	supplementSourceHealth = manager
+	t.Cleanup(func() {
+		supplementSourceHealth = previous
+	})
+
+	now := time.Date(2026, 5, 17, 8, 0, 0, 0, time.UTC)
+	manager.now = func() time.Time { return now }
+	for i := 0; i < sourceHealthCooldownFailures; i++ {
+		manager.RecordFailure(fanzaSourceName, errors.New("context deadline exceeded"))
+	}
+	fanzaAvailableAt := now.Add(sourceHealthCooldownDuration)
+
+	now = now.Add(time.Minute)
+	for i := 0; i < sourceHealthCooldownFailures; i++ {
+		manager.RecordFailure(jav321SourceName, errors.New("context deadline exceeded"))
+	}
+
+	got := nextAllDetailSourcesAvailableAt([]string{fanzaSourceName, jav321SourceName})
+	if got == nil || !got.Equal(fanzaAvailableAt) {
+		t.Fatalf("next available at = %v, want earliest cooldown %v", got, fanzaAvailableAt)
+	}
+
+	if got := nextAllDetailSourcesAvailableAt([]string{fanzaSourceName, mgstageSourceName}); got != nil {
+		t.Fatalf("next available at = %v, want nil while one source is available", got)
+	}
+}
+
 func TestSourceHealthStatusesIncludeAllKnownSources(t *testing.T) {
 	manager := NewSourceHealthManager()
 	statuses := manager.Statuses(DefaultSourceRegistry())

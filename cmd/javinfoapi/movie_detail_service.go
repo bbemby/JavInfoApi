@@ -30,6 +30,7 @@ func (s *MovieDetailService) EnrichMovie(ctx context.Context, sourceMovieID stri
 		return nil, err
 	}
 	detail.Source = s.provider.Source()
+	detail.Summary = cleanPlainSummaryText(detail.Summary)
 	if detail.SourceMovieID == "" {
 		detail.SourceMovieID = sourceMovieID
 	}

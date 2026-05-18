@@ -231,6 +231,7 @@ func movieDetailFieldValues(detail MovieDetail) (map[string]string, error) {
 		"maker_name":        detail.MakerName,
 		"label_name":        detail.LabelName,
 		"series_name":       detail.SeriesName,
+		"summary":           cleanPlainSummaryText(detail.Summary),
 		"cover_url":         detail.CoverURL,
 		"cover_thumb_url":   detail.CoverThumbURL,
 		"sample_movie_url":  detail.SampleMovieURL,
@@ -241,6 +242,9 @@ func movieDetailFieldValues(detail MovieDetail) (map[string]string, error) {
 	}
 	if detail.RuntimeMins != nil {
 		fields["runtime_mins"] = strconv.Itoa(*detail.RuntimeMins)
+	}
+	if detail.Score != nil {
+		fields["score"] = strconv.FormatFloat(*detail.Score, 'f', -1, 64)
 	}
 	jsonFields := map[string][]string{
 		"category_names":    detail.CategoryNames,

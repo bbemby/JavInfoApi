@@ -308,7 +308,7 @@ HTTP状态码：
 | include_total | bool | 否 | 是否返回总数；设为 `0` 可跳过 COUNT | `include_total=0` |
 | cursor | string | 否 | 默认排序下的游标翻页令牌 | `cursor=...` |
 | sort_by | string | 否 | 排序字段及方向，格式：field:dir，多字段用逗号分隔 | `sort_by=release_date:asc` 或 `sort_by=release_date:desc,title_en:asc` |
-| random | string | 否 | 随机返回（random=1）；必须带过滤条件，且过滤结果不超过 5000 条 | `random=1` |
+| random | string | 否 | 随机返回（random=1）；必须带过滤条件，小结果集严格随机，大结果集快速随机窗口 | `random=1` |
 
 **说明**:
 - `dvd_id` 搜索时会自动去除横杠和转换为小写，支持 `ABC-123`、`ABC123`、`abc123` 等格式
@@ -325,7 +325,7 @@ HTTP状态码：
 - `cursor` 仅支持默认排序，不可与自定义 `sort_by` 或 `random` 同用
 - `random` 不可与 `sort_by` 同用
 - `include_total=0` 会让 `total_count` 和 `total_pages` 返回 `-1`，适合深分页或高频客户端
-- `random=1` 必须至少提供一个过滤条件，且过滤结果不超过 5000 条，避免全表随机排序
+- `random=1` 必须至少提供一个过滤条件；小结果集使用严格随机，大结果集使用快速随机窗口，避免全表随机排序
 - 默认按 release_date 降序排序
 
 **示例**:
@@ -430,6 +430,8 @@ curl "http://localhost:18080/api/v1/videos?include_total=0&cursor=..."
 - `content_id` 不能为空，否则返回 400
 - 返回完整视频信息，包括关联的演员、厂商、品牌、系列、题材分类
 - 返回数据包含导演（directors）、男演员（actors）、作者（authors）信息
+- 返回数据会优先保留 r18.dev 基础字段；缺失时按字段从补全层异步字段补 `summary`、`score`、`runtime_mins`、`release_date`、`jacket_*`、`sample_url`、`sample_image_urls` 等值字段
+- 补全文本关系字段（如演员、厂商、题材）不会被硬映射成可点击对象；有本地 ID 的结构化实体仍以 r18.dev 数据为准
 - 演员信息通过 `derived_video_actress` 关联表获取，按 ordinality 排序
 - 题材分类通过 `derived_video_category` 关联表获取，按 name_en 排序
 - 预览视频 sample_url 优先使用 derived_video 表数据，若为空则从 source_dmm_trailer 补全（覆盖率约91%）
@@ -1937,7 +1939,13 @@ curl "http://localhost:18080/api/v1/videos/search?maker_id=1001&page_size=100" >
     }
   ],
   "actors": [],
-  "authors": []
+  "authors": [],
+  "summary": "补全来源提供的简介文本",
+  "score": 4.5,
+  "meta_provider": "mgstage",
+  "sample_image_urls": [
+    "https://example.test/sample-1.jpg"
+  ]
 }
 ```
 

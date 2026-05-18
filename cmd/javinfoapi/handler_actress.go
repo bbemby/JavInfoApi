@@ -18,6 +18,10 @@ func listActresses(c *gin.Context) {
 	if !ok {
 		return
 	}
+	hasValidAvatar, ok := parseBoolQuery(c, "has_valid_avatar", false)
+	if !ok {
+		return
+	}
 	offset := (page - 1) * pageSize
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
@@ -28,14 +32,25 @@ func listActresses(c *gin.Context) {
 	argIndex := 1
 
 	if q != "" {
-		whereClause += fmt.Sprintf(" AND (name_romaji ILIKE $%d OR name_kanji ILIKE $%d OR name_kana ILIKE $%d)", argIndex, argIndex+1, argIndex+2)
+		whereClause += fmt.Sprintf(" AND (a.name_romaji ILIKE $%d OR a.name_kanji ILIKE $%d OR a.name_kana ILIKE $%d)", argIndex, argIndex+1, argIndex+2)
 		searchPattern := "%" + q + "%"
 		args = append(args, searchPattern, searchPattern, searchPattern)
 		argIndex += 3
 	}
+	overrideJoin := actressAvatarOverrideJoinSQL("a", actressAvatarOverrideAlias)
+	healthJoin := ""
+	if hasValidAvatar {
+		healthJoin = actressAvatarHealthJoinSQL("a", actressAvatarOverrideAlias, actressAvatarHealthAlias)
+	}
 
 	var totalCount int
-	err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM derived_actress "+whereClause, args...).Scan(&totalCount)
+	err := pool.QueryRow(ctx, fmt.Sprintf(`
+		SELECT COUNT(*)
+		FROM derived_actress a
+		%s
+		%s
+		%s
+	`, overrideJoin, healthJoin, whereClause), args...).Scan(&totalCount)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -48,9 +63,10 @@ func listActresses(c *gin.Context) {
 		FROM derived_actress a
 		%s
 		%s
+		%s
 		ORDER BY movie_count DESC, a.name_romaji
 		LIMIT $%d OFFSET $%d
-	`, effectiveActressImageSQL("a", actressAvatarOverrideAlias), actressAvatarOverrideJoinSQL("a", actressAvatarOverrideAlias), whereClause, argIndex, argIndex+1), args...)
+	`, effectiveActressImageSQL("a", actressAvatarOverrideAlias), overrideJoin, healthJoin, whereClause, argIndex, argIndex+1), args...)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

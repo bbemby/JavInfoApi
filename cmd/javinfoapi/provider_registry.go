@@ -40,6 +40,8 @@ func DefaultSourceRegistry() SourceRegistry {
 				"cover":        45,
 				"actresses":    70,
 				"samples":      60,
+				"summary":      60,
+				"score":        40,
 			},
 		},
 		{
@@ -58,6 +60,8 @@ func DefaultSourceRegistry() SourceRegistry {
 				"categories":   90,
 				"actresses":    85,
 				"samples":      95,
+				"summary":      95,
+				"score":        70,
 			},
 		},
 		{
@@ -76,6 +80,8 @@ func DefaultSourceRegistry() SourceRegistry {
 				"categories":   85,
 				"actresses":    80,
 				"samples":      90,
+				"summary":      90,
+				"score":        65,
 			},
 		},
 		{
@@ -94,6 +100,8 @@ func DefaultSourceRegistry() SourceRegistry {
 				"categories":   65,
 				"actresses":    65,
 				"samples":      75,
+				"summary":      65,
+				"score":        65,
 			},
 		},
 		{
@@ -112,6 +120,8 @@ func DefaultSourceRegistry() SourceRegistry {
 				"categories":   55,
 				"actresses":    55,
 				"samples":      65,
+				"summary":      60,
+				"score":        60,
 			},
 		},
 		{
@@ -130,6 +140,8 @@ func DefaultSourceRegistry() SourceRegistry {
 				"categories":   60,
 				"actresses":    55,
 				"samples":      55,
+				"summary":      55,
+				"score":        75,
 			},
 		},
 		{
@@ -148,6 +160,8 @@ func DefaultSourceRegistry() SourceRegistry {
 				"categories":   82,
 				"actresses":    45,
 				"samples":      80,
+				"summary":      75,
+				"score":        55,
 			},
 		},
 	})

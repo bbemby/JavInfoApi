@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
+	"math/rand"
 	"net/http"
 	"strings"
 	"time"
@@ -147,6 +148,7 @@ func getVideo(c *gin.Context) {
 	}
 
 	loadRelatedData(ctx, &video)
+	loadVideoSupplementFields(ctx, &video)
 
 	enrichVideo(&video)
 
@@ -382,21 +384,21 @@ func searchVideos(c *gin.Context) {
 			return
 		}
 	}
-	if random && totalCount > 5000 {
-		writeBadRequest(c, "random=1 is limited to filtered result sets of 5000 rows or fewer")
-		return
-	}
 
 	if cursor.ContentID != "" {
 		argIndex = appendVideoCursorFilter(&whereClause, &args, argIndex, cursor)
 	}
 
+	queryLimit := pageSize + 1
 	if random {
-		orderClause = "ORDER BY RANDOM()"
+		if totalCount <= 5000 {
+			orderClause = "ORDER BY RANDOM()"
+		} else {
+			offset = randomWindowOffset(totalCount, queryLimit)
+		}
 	}
 
 	// Query
-	queryLimit := pageSize + 1
 	selectQuery := fmt.Sprintf(`
 		SELECT content_id, dvd_id, title_en, title_ja, runtime_mins, release_date,
 			   jacket_thumb_url, site_id, service_code
@@ -441,6 +443,14 @@ func searchVideos(c *gin.Context) {
 		TotalPages: calculateTotalPages(totalCount, pageSize),
 		NextCursor: nextCursor,
 	})
+}
+
+func randomWindowOffset(totalCount, queryLimit int) int {
+	maxOffset := totalCount - queryLimit
+	if maxOffset <= 0 || queryLimit <= 0 {
+		return 0
+	}
+	return rand.Intn(maxOffset + 1)
 }
 
 // applyNameFilter resolves a *_name parameter to ID(s) and adds to WHERE clause.

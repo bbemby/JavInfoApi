@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-func TestEffectiveActressImageSQLUsesOverrideOnlyWhenOriginalMissing(t *testing.T) {
+func TestEffectiveActressImageSQLUsesOverrideBeforeOriginal(t *testing.T) {
 	got := effectiveActressImageSQL("a", "override")
-	want := "COALESCE(NULLIF(BTRIM(a.image_url), ''), override.image_url)"
+	want := "COALESCE(override.image_url, NULLIF(BTRIM(a.image_url), ''))"
 	if got != want {
 		t.Fatalf("sql = %q, want %q", got, want)
 	}

@@ -82,6 +82,28 @@ func TestDocsSQLIncludesActressAvatarOverridesMigration(t *testing.T) {
 	}
 }
 
+func TestDocsSQLIncludesActressAvatarHealthMigration(t *testing.T) {
+	migrations, err := loadMigrationFiles("../../docs/sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, migration := range migrations {
+		if migration.Name == "004_actress_avatar_health.sql" {
+			found = true
+			if !strings.Contains(migration.SQL, "CREATE TABLE IF NOT EXISTS actress_avatar_health") {
+				t.Fatalf("migration SQL missing actress_avatar_health table: %s", migration.SQL)
+			}
+			if !strings.Contains(migration.SQL, "status TEXT NOT NULL") {
+				t.Fatalf("migration SQL missing health status column: %s", migration.SQL)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("004_actress_avatar_health.sql was not loaded")
+	}
+}
+
 func TestPrintMigrationDryRunIncludesChecksums(t *testing.T) {
 	var out bytes.Buffer
 	files := []migrationFile{{Name: "001_first.sql", Checksum: "abc123"}}

@@ -16,3 +16,9 @@ func TestRunCLICommandRecognizesGfriendsAvatarSync(t *testing.T) {
 		t.Fatal("sync-gfriends-avatars should be a known CLI command")
 	}
 }
+
+func TestRunCLICommandRecognizesAvatarHealthVerification(t *testing.T) {
+	if !isKnownCLICommand("verify-actress-avatars") {
+		t.Fatal("verify-actress-avatars should be a known CLI command")
+	}
+}

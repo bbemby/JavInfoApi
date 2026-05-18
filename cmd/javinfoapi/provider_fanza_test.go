@@ -16,6 +16,7 @@ func TestFANZAFetchMovieDetailFromMonoHTML(t *testing.T) {
 		_, _ = w.Write([]byte(`<html><body>
             <h1 id="title">妹が会社のイベントで同僚と上京してきた UMD-1010</h1>
             <meta property="og:image" content="https://pics.dmm.co.jp/mono/movie/adult/125umd1010/125umd1010pl.jpg">
+            <input type="hidden" name="ga4SendProduct" value="{&quot;review_star_avg&quot;:4.71}">
             <div id="sample-image-block">
               <a href="https://pics.dmm.co.jp/mono/movie/adult/125umd1010/125umd1010jp-1.jpg"><img src="https://pics.dmm.co.jp/mono/movie/adult/125umd1010/125umd1010js-1.jpg"></a>
               <a href="//pics.dmm.co.jp/mono/movie/adult/125umd1010/125umd1010jp-2.jpg"><img src="//pics.dmm.co.jp/mono/movie/adult/125umd1010/125umd1010js-2.jpg"></a>
@@ -76,6 +77,9 @@ func TestFANZAFetchMovieDetailFromMonoHTML(t *testing.T) {
 	}
 	if detail.SampleMovieURL != "https://cc3001.dmm.co.jp/litevideo/freepv/1/125/125umd1010/125umd1010mhb.mp4" {
 		t.Fatalf("sample movie url = %q", detail.SampleMovieURL)
+	}
+	if detail.Score == nil || *detail.Score != 4.71 {
+		t.Fatalf("score = %+v, want 4.71", detail.Score)
 	}
 }
 

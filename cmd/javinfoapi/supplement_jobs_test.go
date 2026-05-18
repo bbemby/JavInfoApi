@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -160,6 +161,92 @@ func TestCreateSupplementMovieDetailBatchJobsRejectsExcessiveLimit(t *testing.T)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d body = %s, want 400", w.Code, w.Body.String())
+	}
+}
+
+func TestCreateGfriendsAvatarSyncJobQueuesAndReusesActiveJob(t *testing.T) {
+	withTestDB(t, func(ctx context.Context) {
+		if err := newSupplementRepository(pool).EnsureSupplementRuntimeSchema(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `
+			DELETE FROM source_fetch_jobs
+			WHERE source = 'gfriends' AND job_type = 'actress_avatar_sync'
+		`); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `
+				DELETE FROM source_fetch_jobs
+				WHERE source = 'gfriends' AND job_type = 'actress_avatar_sync'
+			`)
+		})
+
+		gin.SetMode(gin.TestMode)
+		r := gin.New()
+		r.POST("/avatars/gfriends/jobs", createGfriendsAvatarSyncJob)
+
+		first := httptest.NewRecorder()
+		r.ServeHTTP(first, httptest.NewRequest(http.MethodPost, "/avatars/gfriends/jobs", nil))
+		if first.Code != http.StatusAccepted {
+			t.Fatalf("first status = %d body = %s, want 202", first.Code, first.Body.String())
+		}
+		var firstResult SupplementJobStartResult
+		if err := json.Unmarshal(first.Body.Bytes(), &firstResult); err != nil {
+			t.Fatal(err)
+		}
+		if firstResult.Existing || firstResult.Status != "queued" || firstResult.JobID == 0 {
+			t.Fatalf("first result = %+v, want new queued job", firstResult)
+		}
+
+		second := httptest.NewRecorder()
+		r.ServeHTTP(second, httptest.NewRequest(http.MethodPost, "/avatars/gfriends/jobs", nil))
+		if second.Code != http.StatusAccepted {
+			t.Fatalf("second status = %d body = %s, want 202", second.Code, second.Body.String())
+		}
+		var secondResult SupplementJobStartResult
+		if err := json.Unmarshal(second.Body.Bytes(), &secondResult); err != nil {
+			t.Fatal(err)
+		}
+		if !secondResult.Existing || secondResult.JobID != firstResult.JobID {
+			t.Fatalf("second result = %+v, want existing job id %d", secondResult, firstResult.JobID)
+		}
+
+		job, err := newSupplementRepository(pool).GetSupplementJob(ctx, firstResult.JobID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if job.Source != gfriendsSourceName || job.JobType != gfriendsAvatarSyncJobType {
+			t.Fatalf("job = %+v, want gfriends avatar sync", job)
+		}
+		if job.SourceMovieID == nil || *job.SourceMovieID != gfriendsAvatarSyncJobKey {
+			t.Fatalf("source_movie_id = %v, want %q", job.SourceMovieID, gfriendsAvatarSyncJobKey)
+		}
+	})
+}
+
+func TestRunClaimedSupplementJobDispatchesGfriendsAvatarSync(t *testing.T) {
+	original := runGfriendsAvatarSyncJob
+	t.Cleanup(func() {
+		runGfriendsAvatarSyncJob = original
+	})
+
+	called := false
+	runGfriendsAvatarSyncJob = func(ctx context.Context, jobID int64) {
+		called = true
+		if jobID != 42 {
+			t.Fatalf("jobID = %d, want 42", jobID)
+		}
+	}
+
+	runClaimedSupplementJob(context.Background(), SupplementJob{
+		ID:      42,
+		Source:  gfriendsSourceName,
+		JobType: gfriendsAvatarSyncJobType,
+	})
+
+	if !called {
+		t.Fatal("runGfriendsAvatarSyncJob was not called")
 	}
 }
 

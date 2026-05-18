@@ -157,6 +157,12 @@ func runClaimedSupplementJob(ctx context.Context, job SupplementJob) {
 			return
 		}
 		runSupplementMovieDetailJob(ctx, job.ID, job.Source, *job.SourceMovieID)
+	case gfriendsAvatarSyncJobType:
+		if job.Source != gfriendsSourceName {
+			_ = newSupplementRepository(pool).MarkSupplementJobFailed(context.Background(), job.ID, errors.New("unsupported avatar sync source: "+job.Source))
+			return
+		}
+		runGfriendsAvatarSyncJob(ctx, job.ID)
 	default:
 		_ = newSupplementRepository(pool).MarkSupplementJobFailed(context.Background(), job.ID, errors.New("unsupported supplement job type: "+job.JobType))
 	}
@@ -203,6 +209,12 @@ func runSupplementMovieDetailJob(parentCtx context.Context, jobID int64, source,
 		_ = markSupplementJobFailed(repo, jobID, errors.New("unsupported detail source: "+source))
 		return
 	}
+	if isAllSource(source) {
+		if next := nextAllDetailSourcesAvailableAt(allDetailProviderSources()); next != nil {
+			_ = repo.DeferSupplementJob(ctx, jobID, *next, "all detail sources are cooling down")
+			return
+		}
+	}
 	if !isAllSource(source) && supplementSourceHealth.IsCoolingDown(source) {
 		err := coolingDownSourceError(source)
 		_ = markSupplementJobFailed(repo, jobID, err)
@@ -233,6 +245,28 @@ func runSupplementMovieDetailJob(parentCtx context.Context, jobID int64, source,
 		supplementSourceHealth.RecordSuccess(source)
 	}
 	_ = markSupplementMovieDetailJobSucceeded(repo, jobID, result)
+}
+
+func nextAllDetailSourcesAvailableAt(sources []string) *time.Time {
+	if len(sources) == 0 {
+		return nil
+	}
+	var next *time.Time
+	for _, source := range sources {
+		source = normalizeSourceName(source)
+		if source == "" {
+			continue
+		}
+		availableAt := supplementSourceHealth.NextAvailableAt(source)
+		if availableAt == nil {
+			return nil
+		}
+		if next == nil || availableAt.Before(*next) {
+			copied := *availableAt
+			next = &copied
+		}
+	}
+	return next
 }
 
 func deferInterruptedSupplementJob(repo *supplementRepository, jobID int64) error {

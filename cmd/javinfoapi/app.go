@@ -19,7 +19,7 @@ type application struct {
 }
 
 func newApplication(ctx context.Context, cfg Config) (*application, error) {
-	apiResponseCache.SetTTL(time.Duration(cfg.CacheTTLSeconds) * time.Second)
+	configureRuntimeFromConfig(cfg)
 
 	dbPool, err := initDB(cfg)
 	if err != nil {
@@ -34,6 +34,11 @@ func newApplication(ctx context.Context, cfg Config) (*application, error) {
 	}
 	app.server = newHTTPServer(cfg, newRouter(cfg))
 	return app, nil
+}
+
+func configureRuntimeFromConfig(cfg Config) {
+	apiResponseCache.SetTTL(time.Duration(cfg.CacheTTLSeconds) * time.Second)
+	setSourceProxyURL(cfg.SourceProxyURL)
 }
 
 func newHTTPServer(cfg Config, handler http.Handler) *http.Server {

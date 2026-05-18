@@ -147,6 +147,7 @@ func (c *FC2Client) convertDetail(sourceMovieID, detailURL string, raw []byte) M
 		SeriesName:       fields["シリーズ"],
 		CategoryNames:    nonNilStringSlice(firstNonEmptyStringSlice(fc2ListField(firstNonEmpty(fields["タグ"], fields["ジャンル"], fields["カテゴリ"])), fc2ArticleTags(text))),
 		ActorNames:       nonNilStringSlice(fc2ListField(firstNonEmpty(fields["出演者"], fields["女優"]))),
+		Summary:          firstNonEmpty(fanzaMetaContent(text, "og:description"), fc2MetaContent(text, "description")),
 		CoverURL:         coverURL,
 		CoverThumbURL:    coverThumbURL,
 		SampleImageURLs:  samples,
