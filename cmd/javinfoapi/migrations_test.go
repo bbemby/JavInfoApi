@@ -104,6 +104,25 @@ func TestDocsSQLIncludesActressAvatarHealthMigration(t *testing.T) {
 	}
 }
 
+func TestDocsSQLIncludesPGTrgmExtensionMigration(t *testing.T) {
+	migrations, err := loadMigrationFiles("../../docs/sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, migration := range migrations {
+		if migration.Name == "005_pg_trgm_extension.sql" {
+			found = true
+			if !strings.Contains(migration.SQL, "CREATE EXTENSION IF NOT EXISTS pg_trgm") {
+				t.Fatalf("migration SQL missing pg_trgm extension creation: %s", migration.SQL)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("005_pg_trgm_extension.sql was not loaded")
+	}
+}
+
 func TestPrintMigrationDryRunIncludesChecksums(t *testing.T) {
 	var out bytes.Buffer
 	files := []migrationFile{{Name: "001_first.sql", Checksum: "abc123"}}
