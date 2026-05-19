@@ -118,7 +118,7 @@ func (m *requestMetrics) Prometheus(pool *pgxpool.Pool) string {
 
 	buf.WriteString("# HELP javinfoapi_build_info Static build information for this API process.\n")
 	buf.WriteString("# TYPE javinfoapi_build_info gauge\n")
-	buf.WriteString("javinfoapi_build_info{version=\"1.2.0-beta.2\"} 1\n")
+	fmt.Fprintf(&buf, "javinfoapi_build_info{version=%q} 1\n", buildVersion)
 
 	writeWarningMetrics(&buf, warnings)
 	writeCacheMetrics(&buf, apiResponseCache)

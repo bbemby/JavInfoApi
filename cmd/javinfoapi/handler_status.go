@@ -11,6 +11,7 @@ import (
 
 type APIStatusResponse struct {
 	Status            string                    `json:"status"`
+	Version           string                    `json:"version"`
 	GeneratedAt       time.Time                 `json:"generated_at"`
 	DB                APIStatusDB               `json:"db"`
 	SupplementWorkers APIStatusSupplementWorker `json:"supplement_workers"`
@@ -75,6 +76,7 @@ func buildAPIStatus(ctx context.Context, pool *pgxpool.Pool) APIStatusResponse {
 
 	return APIStatusResponse{
 		Status:      overall,
+		Version:     buildVersion,
 		GeneratedAt: time.Now().UTC(),
 		DB:          dbStatus,
 		SupplementWorkers: APIStatusSupplementWorker{

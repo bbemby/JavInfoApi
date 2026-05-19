@@ -1,7 +1,8 @@
 # JavInfoApi API Reference
 
 > PostgreSQL-backed query API for structured catalog data.
-> v1.2.0-beta.2 adds the compose-friendly post-import migration flow.
+> `stable` is the moving Docker release tag; every `main` build also publishes
+> an immutable automatic beta tag such as `v1.2.0-beta.<github-run-number>`.
 
 ---
 
@@ -1661,6 +1662,7 @@ curl "http://localhost:18080/api/v1/status"
 ```json
 {
   "status": "healthy",
+  "version": "v1.2.0-beta.<github-run-number>",
   "generated_at": "2026-05-12T10:00:00Z",
   "db": {
     "status": "healthy",
@@ -2056,18 +2058,18 @@ API 会自动对英文文本进行以下处理：
 | CACHE_TTL_SECONDS | 300 | 低风险读接口响应缓存 TTL；设为 0 时关闭缓存 |
 
 Docker images are published at `ghcr.io/kongmei-ovo/javinfoapi:<tag>`.
-Current beta release:
+Default moving release tag:
 
 ```bash
-ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2
+ghcr.io/kongmei-ovo/javinfoapi:stable
 ```
 
 The runtime image keeps `docs/sql`, so standalone deployments can run migrations
 inside the container:
 
 ```bash
-docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2 migrate --dry-run
-docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.2 migrate
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:stable migrate --dry-run
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:stable migrate
 ```
 
 When deployed through JavHub's compose example, JavHub triggers these migrations

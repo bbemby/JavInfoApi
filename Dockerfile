@@ -1,17 +1,22 @@
 FROM golang:1.25-alpine AS builder
 
+ARG BUILD_VERSION=dev
+
 WORKDIR /src
 
 COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/JavInfoApi ./cmd/javinfoapi
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X main.buildVersion=${BUILD_VERSION}" -o /out/JavInfoApi ./cmd/javinfoapi
 
 FROM alpine:3.20
 
+ARG BUILD_VERSION=dev
+
 LABEL org.opencontainers.image.title="JavInfoApi"
 LABEL org.opencontainers.image.description="Metadata aggregation API for JavHub"
+LABEL org.opencontainers.image.version=${BUILD_VERSION}
 
 RUN apk add --no-cache ca-certificates tzdata
 

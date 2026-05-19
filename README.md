@@ -25,11 +25,15 @@ Published image:
 ghcr.io/kongmei-ovo/javinfoapi:<tag>
 ```
 
-Current beta release:
+Default moving release tag:
 
 ```bash
-ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.4
+ghcr.io/kongmei-ovo/javinfoapi:stable
 ```
+
+Every push to `main` publishes `stable` plus an immutable automatic beta tag
+such as `v1.2.0-beta.<github-run-number>`. Use `stable` for normal upgrades and
+pin a generated beta tag when you need a fixed rollback target.
 
 The image is built with a Go multi-stage Dockerfile. The runtime image contains
 only the `JavInfoApi` binary, CA certificates, timezone data, and `docs/sql`
@@ -79,8 +83,8 @@ Apply migrations for standalone JavInfoApi deployments:
 Inside the Docker image, use the same command through the binary:
 
 ```bash
-docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.4 migrate --dry-run
-docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.4 migrate
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:stable migrate --dry-run
+docker run --rm --env-file .env ghcr.io/kongmei-ovo/javinfoapi:stable migrate
 ```
 
 When JavInfoApi is deployed through JavHub's compose file, JavHub applies these
@@ -107,7 +111,7 @@ docker run --rm \
   -e SUPPLEMENT_ADMIN_TOKEN=change-me \
   -e CORS_ALLOW_ORIGINS=http://localhost:3000 \
   -p 18080:18080 \
-  ghcr.io/kongmei-ovo/javinfoapi:v1.2.0-beta.4
+  ghcr.io/kongmei-ovo/javinfoapi:stable
 ```
 
 Health check:

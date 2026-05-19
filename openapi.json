@@ -3,7 +3,7 @@
   "info": {
     "title": "JavInfoApi",
     "description": "媒体元数据查询 API，基于 r18.dev 数据库（PostgreSQL）",
-    "version": "1.2.0-beta.2"
+    "version": "stable"
   },
   "servers": [
     {
@@ -4586,6 +4586,10 @@
               "unhealthy"
             ]
           },
+          "version": {
+            "type": "string",
+            "description": "Build version injected at Docker image build time."
+          },
           "generated_at": {
             "type": "string",
             "format": "date-time"
@@ -4602,6 +4606,7 @@
         },
         "required": [
           "status",
+          "version",
           "generated_at",
           "db",
           "supplement_workers",

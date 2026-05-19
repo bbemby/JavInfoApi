@@ -142,6 +142,22 @@ func TestRequestMetricsPrometheusUsesRoutePattern(t *testing.T) {
 	}
 }
 
+func TestBuildVersionIsExposedInMetricsAndStatus(t *testing.T) {
+	oldVersion := buildVersion
+	buildVersion = "v9.9.9-test"
+	defer func() { buildVersion = oldVersion }()
+
+	body := newRequestMetrics().Prometheus(nil)
+	if !strings.Contains(body, `javinfoapi_build_info{version="v9.9.9-test"} 1`) {
+		t.Fatalf("metrics body missing build version:\n%s", body)
+	}
+
+	status := buildAPIStatus(context.Background(), nil)
+	if status.Version != "v9.9.9-test" {
+		t.Fatalf("status version = %q, want injected build version", status.Version)
+	}
+}
+
 func TestMetricsHandlerOutputsPrometheusText(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	oldMetrics := apiMetrics
