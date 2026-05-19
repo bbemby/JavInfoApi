@@ -123,6 +123,28 @@ func TestDocsSQLIncludesPGTrgmExtensionMigration(t *testing.T) {
 	}
 }
 
+func TestDocsSQLIncludesAnalyzeAfterIndexesMigration(t *testing.T) {
+	migrations, err := loadMigrationFiles("../../docs/sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, migration := range migrations {
+		if migration.Name == "006_analyze_after_indexes.sql" {
+			found = true
+			if !strings.Contains(migration.SQL, "ANALYZE derived_video") {
+				t.Fatalf("migration SQL missing derived_video analyze: %s", migration.SQL)
+			}
+			if !strings.Contains(migration.SQL, "ANALYZE derived_maker") {
+				t.Fatalf("migration SQL missing derived_maker analyze: %s", migration.SQL)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("006_analyze_after_indexes.sql was not loaded")
+	}
+}
+
 func TestPrintMigrationDryRunIncludesChecksums(t *testing.T) {
 	var out bytes.Buffer
 	files := []migrationFile{{Name: "001_first.sql", Checksum: "abc123"}}

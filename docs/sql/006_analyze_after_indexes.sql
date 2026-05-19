@@ -1,0 +1,11 @@
+ANALYZE derived_video;
+ANALYZE derived_actress;
+ANALYZE derived_maker;
+ANALYZE derived_series;
+ANALYZE derived_label;
+ANALYZE derived_category;
+ANALYZE derived_video_actress;
+ANALYZE derived_video_category;
+ANALYZE derived_video_director;
+ANALYZE derived_video_actor;
+ANALYZE derived_video_author;
