@@ -18,6 +18,7 @@ func TestDockerReleaseWorkflowPublishesStableAndAutomaticVersionTags(t *testing.
 		"type=raw,value=${{ env.RELEASE_VERSION }},enable={{is_default_branch}}",
 		"BUILD_VERSION=${{ env.RELEASE_VERSION }}",
 		"org.opencontainers.image.version=${{ env.RELEASE_VERSION }}",
+		"platforms: linux/amd64,linux/arm64",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("docker workflow missing %q:\n%s", want, text)
