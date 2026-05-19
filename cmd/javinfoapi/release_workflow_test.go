@@ -14,11 +14,13 @@ func TestDockerReleaseWorkflowPublishesStableAndAutomaticVersionTags(t *testing.
 	text := string(workflow)
 	for _, want := range []string{
 		"RELEASE_VERSION: v1.2.0-beta.${{ github.run_number }}",
-		"type=raw,value=stable,enable={{is_default_branch}}",
-		"type=raw,value=${{ env.RELEASE_VERSION }},enable={{is_default_branch}}",
+		"${IMAGE_NAME}:stable",
+		"${IMAGE_NAME}:${RELEASE_VERSION}",
 		"BUILD_VERSION=${{ env.RELEASE_VERSION }}",
 		"org.opencontainers.image.version=${{ env.RELEASE_VERSION }}",
-		"platforms: linux/amd64,linux/arm64",
+		"runner: ubuntu-24.04-arm",
+		"platform: linux/arm64",
+		"docker buildx imagetools create",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("docker workflow missing %q:\n%s", want, text)
