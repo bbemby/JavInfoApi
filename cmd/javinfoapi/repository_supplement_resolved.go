@@ -475,14 +475,12 @@ func (r *supplementRepository) ListResolvedActressVideos(ctx context.Context, q 
 		argIndex = appendYearDateRange(&whereClause, &args, argIndex, "rv.release_date", q.Year, q.Year)
 	}
 
-	var totalCount int
-	countQuery := `
-		SELECT COUNT(DISTINCT rv.resolved_id)
-		FROM resolved_video_actresses rva
-		JOIN resolved_videos rv ON rv.resolved_id = rva.resolved_id
-	` + whereClause
-	if err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&totalCount); err != nil {
-		return nil, 0, err
+	totalCount := -1
+	if shouldCountResolvedActressVideosTotal(q.IncludeTotal) {
+		countQuery := resolvedActressVideosCountSQL(whereClause, q.IncludeTotal)
+		if err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&totalCount); err != nil {
+			return nil, 0, err
+		}
 	}
 
 	orderClause := parseResolvedSortClause(q.SortBy)
@@ -532,6 +530,21 @@ func (r *supplementRepository) ListResolvedActressVideos(ctx context.Context, q 
 		}
 	}
 	return videos, totalCount, rows.Err()
+}
+
+func shouldCountResolvedActressVideosTotal(includeTotal bool) bool {
+	return includeTotal
+}
+
+func resolvedActressVideosCountSQL(whereClause string, includeTotal bool) string {
+	if !shouldCountResolvedActressVideosTotal(includeTotal) {
+		return ""
+	}
+	return `
+		SELECT COUNT(DISTINCT rv.resolved_id)
+		FROM resolved_video_actresses rva
+		JOIN resolved_videos rv ON rv.resolved_id = rva.resolved_id
+	` + whereClause
 }
 
 func scanResolvedVideoRow(row pgx.Row) (Video, error) {

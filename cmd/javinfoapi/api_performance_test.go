@@ -162,6 +162,45 @@ func TestRandomSearchDoesNotForceTotalCount(t *testing.T) {
 	}
 }
 
+func TestActressVideosCanSkipTotalCount(t *testing.T) {
+	if shouldCountActressVideosTotal(false) {
+		t.Fatal("actress videos with include_total=0 should skip COUNT(*)")
+	}
+	if !shouldCountActressVideosTotal(true) {
+		t.Fatal("actress videos with include_total=1 should count totals")
+	}
+	if sql := actressVideosCountSQL("WHERE va.actress_id = $1", false); strings.Contains(sql, "COUNT(*)") {
+		t.Fatalf("actress videos count SQL should be empty when include_total=0, got %q", sql)
+	}
+	if sql := actressVideosCountSQL("WHERE va.actress_id = $1", true); !strings.Contains(sql, "SELECT COUNT(*) FROM derived_video_actress") {
+		t.Fatalf("actress videos count SQL should count when include_total=1, got %q", sql)
+	}
+}
+
+func TestResolvedActressVideosCanSkipTotalCount(t *testing.T) {
+	if shouldCountResolvedActressVideosTotal(false) {
+		t.Fatal("resolved actress videos with include_total=0 should skip COUNT(*)")
+	}
+	if !shouldCountResolvedActressVideosTotal(true) {
+		t.Fatal("resolved actress videos with include_total=1 should count totals")
+	}
+	if sql := resolvedActressVideosCountSQL("WHERE rva.local_actress_id = $1", false); strings.Contains(sql, "COUNT(") {
+		t.Fatalf("resolved actress videos count SQL should be empty when include_total=0, got %q", sql)
+	}
+	if sql := resolvedActressVideosCountSQL("WHERE rva.local_actress_id = $1", true); !strings.Contains(sql, "COUNT(DISTINCT rv.resolved_id)") {
+		t.Fatalf("resolved actress videos count SQL should count when include_total=1, got %q", sql)
+	}
+}
+
+func TestSimpleEntityListsCanSkipTotalCount(t *testing.T) {
+	if shouldCountEntityTotal(false) {
+		t.Fatal("simple entity lists with include_total=0 should skip COUNT(*)")
+	}
+	if !shouldCountEntityTotal(true) {
+		t.Fatal("simple entity lists with include_total=1 should count totals")
+	}
+}
+
 func TestListActressesSQLUsesMaterializedMovieCounts(t *testing.T) {
 	sql := listActressesSelectSQL("WHERE 1=1", "", "", 1)
 	if strings.Contains(sql, "SELECT COUNT(*) FROM derived_video_actress") {

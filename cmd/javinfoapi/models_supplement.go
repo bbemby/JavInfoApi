@@ -166,12 +166,13 @@ type MovieDetailStore interface {
 }
 
 type ResolvedActressVideoQuery struct {
-	ActressID   int
-	Page        int
-	PageSize    int
-	ServiceCode string
-	Year        int
-	SortBy      string
+	ActressID    int
+	Page         int
+	PageSize     int
+	ServiceCode  string
+	Year         int
+	SortBy       string
+	IncludeTotal bool
 }
 
 type SupplementJob struct {
