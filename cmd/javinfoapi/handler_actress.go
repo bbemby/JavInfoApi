@@ -161,6 +161,10 @@ func getActressVideos(c *gin.Context) {
 	if !ok {
 		return
 	}
+	includeTotal, ok := parseIncludeTotal(c)
+	if !ok {
+		return
+	}
 	serviceCode := c.Query("service_code")
 	_, yearFrom, yearTo, ok := parseYearFilters(c)
 	if !ok {
@@ -203,13 +207,14 @@ func getActressVideos(c *gin.Context) {
 
 	argIndex, _ = applyCategoryFilter(ctx, categoryID, categoryName, &whereClause, &args, argIndex)
 
-	// Count
-	var totalCount int
-	countQuery := "SELECT COUNT(*) FROM derived_video_actress va JOIN derived_video v ON va.content_id = v.content_id " + whereClause
-	err = pool.QueryRow(ctx, countQuery, args...).Scan(&totalCount)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
+	totalCount := -1
+	if shouldCountActressVideosTotal(includeTotal) {
+		countQuery := actressVideosCountSQL(whereClause, includeTotal)
+		err = pool.QueryRow(ctx, countQuery, args...).Scan(&totalCount)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
 	}
 
 	// Sort
@@ -256,6 +261,17 @@ func getActressVideos(c *gin.Context) {
 	})
 }
 
+func shouldCountActressVideosTotal(includeTotal bool) bool {
+	return includeTotal
+}
+
+func actressVideosCountSQL(whereClause string, includeTotal bool) string {
+	if !shouldCountActressVideosTotal(includeTotal) {
+		return ""
+	}
+	return "SELECT COUNT(*) FROM derived_video_actress va JOIN derived_video v ON va.content_id = v.content_id " + whereClause
+}
+
 func getResolvedActressVideos(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
@@ -265,6 +281,10 @@ func getResolvedActressVideos(c *gin.Context) {
 	}
 
 	page, pageSize, ok := parsePaginationParams(c, 20, 100)
+	if !ok {
+		return
+	}
+	includeTotal, ok := parseIncludeTotal(c)
 	if !ok {
 		return
 	}
@@ -288,12 +308,13 @@ func getResolvedActressVideos(c *gin.Context) {
 
 	repo := newSupplementRepository(pool)
 	videos, totalCount, err := repo.ListResolvedActressVideos(ctx, ResolvedActressVideoQuery{
-		ActressID:   id,
-		Page:        page,
-		PageSize:    pageSize,
-		ServiceCode: serviceCode,
-		Year:        year,
-		SortBy:      sortBy,
+		ActressID:    id,
+		Page:         page,
+		PageSize:     pageSize,
+		ServiceCode:  serviceCode,
+		Year:         year,
+		SortBy:       sortBy,
+		IncludeTotal: includeTotal,
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})

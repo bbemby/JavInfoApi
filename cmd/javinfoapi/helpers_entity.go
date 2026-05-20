@@ -35,6 +35,10 @@ func listEntityData(p listEntityParams) (interface{}, int) {
 	if !ok {
 		return gin.H{"error": "invalid pagination parameters"}, http.StatusBadRequest
 	}
+	includeTotal, ok := parseIncludeTotal(p.c)
+	if !ok {
+		return gin.H{"error": "include_total must be a boolean"}, http.StatusBadRequest
+	}
 	offset := (page - 1) * pageSize
 
 	whereClause := "WHERE 1=1"
@@ -60,10 +64,12 @@ func listEntityData(p listEntityParams) (interface{}, int) {
 		argIndex = len(p.searchCols) + 1
 	}
 
-	var totalCount int
-	err := pool.QueryRow(p.ctx, p.countQuery+" "+whereClause, args...).Scan(&totalCount)
-	if err != nil {
-		return gin.H{"error": err.Error()}, http.StatusInternalServerError
+	totalCount := -1
+	if shouldCountEntityTotal(includeTotal) {
+		err := pool.QueryRow(p.ctx, p.countQuery+" "+whereClause, args...).Scan(&totalCount)
+		if err != nil {
+			return gin.H{"error": err.Error()}, http.StatusInternalServerError
+		}
 	}
 
 	args = append(args, pageSize, offset)
@@ -89,4 +95,8 @@ func listEntityData(p listEntityParams) (interface{}, int) {
 		TotalCount: totalCount,
 		TotalPages: calculateTotalPages(totalCount, pageSize),
 	}, http.StatusOK
+}
+
+func shouldCountEntityTotal(includeTotal bool) bool {
+	return includeTotal
 }
