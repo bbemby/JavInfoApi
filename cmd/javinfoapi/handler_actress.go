@@ -57,16 +57,7 @@ func listActresses(c *gin.Context) {
 	}
 
 	args = append(args, pageSize, offset)
-	rows, err := pool.Query(ctx, fmt.Sprintf(`
-		SELECT a.id, a.name_romaji, a.name_kanji, a.name_kana, %s,
-			   (SELECT COUNT(*) FROM derived_video_actress va WHERE va.actress_id = a.id) as movie_count
-		FROM derived_actress a
-		%s
-		%s
-		%s
-		ORDER BY movie_count DESC, a.name_romaji
-		LIMIT $%d OFFSET $%d
-	`, effectiveActressImageSQL("a", actressAvatarOverrideAlias), overrideJoin, healthJoin, whereClause, argIndex, argIndex+1), args...)
+	rows, err := pool.Query(ctx, listActressesSelectSQL(whereClause, overrideJoin, healthJoin, argIndex), args...)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -90,6 +81,32 @@ func listActresses(c *gin.Context) {
 	})
 }
 
+func listActressesSelectSQL(whereClause string, overrideJoin string, healthJoin string, argIndex int) string {
+	if whereClause == "WHERE 1=1" && overrideJoin == "" && healthJoin == "" {
+		return fmt.Sprintf(`
+			SELECT a.id, a.name_romaji, a.name_kanji, a.name_kana, %s,
+				   avc.movie_count
+			FROM derived_actress_video_counts avc
+			JOIN derived_actress a ON a.id = avc.actress_id
+			ORDER BY avc.movie_count DESC, avc.sort_name ASC, avc.actress_id ASC
+			LIMIT $%d OFFSET $%d
+		`, effectiveActressImageSQL("a", actressAvatarOverrideAlias), argIndex, argIndex+1)
+	}
+	return fmt.Sprintf(`
+		SELECT a.id, a.name_romaji, a.name_kanji, a.name_kana, %s,
+			   COALESCE(avc.movie_count, 0)
+		FROM derived_actress a
+		LEFT JOIN derived_actress_video_counts avc ON avc.actress_id = a.id
+		%s
+		%s
+		%s
+		ORDER BY COALESCE(avc.movie_count, 0) DESC,
+				 COALESCE(avc.sort_name, lower(COALESCE(NULLIF(a.name_romaji, ''), NULLIF(a.name_kanji, ''), NULLIF(a.name_kana, ''), a.id::text))) ASC,
+				 a.id ASC
+		LIMIT $%d OFFSET $%d
+	`, effectiveActressImageSQL("a", actressAvatarOverrideAlias), overrideJoin, healthJoin, whereClause, argIndex, argIndex+1)
+}
+
 func getActress(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
@@ -102,12 +119,7 @@ func getActress(c *gin.Context) {
 	defer cancel()
 
 	var a Actress
-	err = pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT a.id, a.name_romaji, a.name_kanji, a.name_kana, %s
-		FROM derived_actress a
-		%s
-		WHERE a.id = $1
-	`, effectiveActressImageSQL("a", actressAvatarOverrideAlias), actressAvatarOverrideJoinSQL("a", actressAvatarOverrideAlias)), id).Scan(&a.ID, &a.NameRomaji, &a.NameKanji, &a.NameKana, &a.ImageURL)
+	err = pool.QueryRow(ctx, getActressSelectSQL(), id).Scan(&a.ID, &a.NameRomaji, &a.NameKanji, &a.NameKana, &a.ImageURL, &a.MovieCount)
 
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -119,6 +131,17 @@ func getActress(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, a)
+}
+
+func getActressSelectSQL() string {
+	return fmt.Sprintf(`
+		SELECT a.id, a.name_romaji, a.name_kanji, a.name_kana, %s
+			   , COALESCE(avc.movie_count, 0)
+		FROM derived_actress a
+		%s
+		LEFT JOIN derived_actress_video_counts avc ON avc.actress_id = a.id
+		WHERE a.id = $1
+	`, effectiveActressImageSQL("a", actressAvatarOverrideAlias), actressAvatarOverrideJoinSQL("a", actressAvatarOverrideAlias))
 }
 
 func getActressVideos(c *gin.Context) {

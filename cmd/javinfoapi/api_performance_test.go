@@ -118,12 +118,92 @@ func TestSearchVideosRejectsInvalidParamsBeforeDB(t *testing.T) {
 	}
 }
 
-func TestRandomSearchSQLUsesRowLevelRandomForAllResultSizes(t *testing.T) {
-	if got := randomSearchOrderClause(1); got != "ORDER BY RANDOM()" {
-		t.Fatalf("randomSearchOrderClause(1) = %q, want row-level random", got)
+func TestRandomSearchSQLUsesIndexedRandomKey(t *testing.T) {
+	sql, args := randomSearchSQL(
+		"WHERE 1=1 AND service_code = $1",
+		[]interface{}{"digital"},
+		2,
+		21,
+		20,
+		0.42,
+	)
+
+	if strings.Contains(sql, "ORDER BY RANDOM()") {
+		t.Fatalf("random search SQL should not use ORDER BY RANDOM(): %s", sql)
 	}
-	if got := randomSearchOrderClause(6000); got != "ORDER BY RANDOM()" {
-		t.Fatalf("randomSearchOrderClause(6000) = %q, want row-level random", got)
+	for _, want := range []string{
+		"WITH forward AS",
+		"0 AS random_branch",
+		"random_key >= $2",
+		"UNION ALL",
+		"1 AS random_branch",
+		"random_key < $2",
+		"ORDER BY random_branch ASC, random_key ASC, content_id ASC",
+		"LIMIT $4 OFFSET $5",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("random search SQL missing %q: %s", want, sql)
+		}
+	}
+	if len(args) != 5 || args[0] != "digital" || args[1] != 0.42 || args[2] != 41 || args[3] != 21 || args[4] != 20 {
+		t.Fatalf("random search args = %#v, want filter args plus seed, branch limit, limit, offset", args)
+	}
+}
+
+func TestRandomSearchDoesNotForceTotalCount(t *testing.T) {
+	if shouldCountSearchTotal(false, true) {
+		t.Fatal("random search with include_total=0 should skip COUNT(*)")
+	}
+	if !shouldCountSearchTotal(true, true) {
+		t.Fatal("random search with include_total=1 should still count totals")
+	}
+	if !shouldCountSearchTotal(true, false) {
+		t.Fatal("non-random search with include_total=1 should count totals")
+	}
+}
+
+func TestListActressesSQLUsesMaterializedMovieCounts(t *testing.T) {
+	sql := listActressesSelectSQL("WHERE 1=1", "", "", 1)
+	if strings.Contains(sql, "SELECT COUNT(*) FROM derived_video_actress") {
+		t.Fatalf("actress list SQL should not use per-row movie count subqueries: %s", sql)
+	}
+	for _, want := range []string{
+		"FROM derived_actress_video_counts avc",
+		"JOIN derived_actress a ON a.id = avc.actress_id",
+		"avc.movie_count",
+		"ORDER BY avc.movie_count DESC, avc.sort_name ASC, avc.actress_id ASC",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("actress list SQL missing %q: %s", want, sql)
+		}
+	}
+}
+
+func TestFilteredListActressesSQLDoesNotDropMissingCountRows(t *testing.T) {
+	sql := listActressesSelectSQL("WHERE 1=1 AND a.name_romaji ILIKE $1", "", "", 2)
+	for _, want := range []string{
+		"FROM derived_actress a",
+		"LEFT JOIN derived_actress_video_counts avc ON avc.actress_id = a.id",
+		"COALESCE(avc.movie_count, 0)",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("filtered actress list SQL missing %q: %s", want, sql)
+		}
+	}
+}
+
+func TestGetActressSQLIncludesMaterializedMovieCount(t *testing.T) {
+	sql := getActressSelectSQL()
+	if strings.Contains(sql, "SELECT COUNT(*) FROM derived_video_actress") {
+		t.Fatalf("actress detail SQL should not use count subquery: %s", sql)
+	}
+	for _, want := range []string{
+		"LEFT JOIN derived_actress_video_counts avc ON avc.actress_id = a.id",
+		"COALESCE(avc.movie_count, 0)",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("actress detail SQL missing %q: %s", want, sql)
+		}
 	}
 }
 

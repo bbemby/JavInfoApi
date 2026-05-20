@@ -145,6 +145,58 @@ func TestDocsSQLIncludesAnalyzeAfterIndexesMigration(t *testing.T) {
 	}
 }
 
+func TestDocsSQLIncludesRandomKeyMigration(t *testing.T) {
+	migrations, err := loadMigrationFiles("../../docs/sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, migration := range migrations {
+		if migration.Name == "007_random_key_index.sql" {
+			found = true
+			for _, want := range []string{
+				"ADD COLUMN IF NOT EXISTS random_key",
+				"GENERATED ALWAYS AS",
+				"idx_derived_video_random_key_content",
+				"ANALYZE derived_video",
+			} {
+				if !strings.Contains(migration.SQL, want) {
+					t.Fatalf("migration SQL missing %q: %s", want, migration.SQL)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatal("007_random_key_index.sql was not loaded")
+	}
+}
+
+func TestDocsSQLIncludesActressVideoCountsMigration(t *testing.T) {
+	migrations, err := loadMigrationFiles("../../docs/sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, migration := range migrations {
+		if migration.Name == "008_actress_video_counts.sql" {
+			found = true
+			for _, want := range []string{
+				"CREATE TABLE IF NOT EXISTS derived_actress_video_counts",
+				"refresh_derived_actress_video_counts",
+				"idx_derived_actress_video_counts_rank",
+				"ANALYZE derived_actress_video_counts",
+			} {
+				if !strings.Contains(migration.SQL, want) {
+					t.Fatalf("migration SQL missing %q: %s", want, migration.SQL)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatal("008_actress_video_counts.sql was not loaded")
+	}
+}
+
 func TestPrintMigrationDryRunIncludesChecksums(t *testing.T) {
 	var out bytes.Buffer
 	files := []migrationFile{{Name: "001_first.sql", Checksum: "abc123"}}

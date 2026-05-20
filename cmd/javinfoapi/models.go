@@ -44,6 +44,7 @@ type Actress struct {
 	NameKanji  *string `json:"name_kanji,omitempty"`
 	NameKana   *string `json:"name_kana,omitempty"`
 	ImageURL   *string `json:"image_url,omitempty"`
+	MovieCount int64   `json:"movie_count,omitempty"`
 	Ordinality *int    `json:"ordinality,omitempty"`
 }
 

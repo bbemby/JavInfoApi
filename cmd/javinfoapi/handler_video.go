@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
+	"math/rand"
 	"net/http"
 	"strings"
 	"time"
@@ -371,7 +372,7 @@ func searchVideos(c *gin.Context) {
 
 	// Count
 	totalCount := -1
-	if includeTotal || random {
+	if shouldCountSearchTotal(includeTotal, random) {
 		err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM derived_video "+whereClause, args...).Scan(&totalCount)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -384,11 +385,6 @@ func searchVideos(c *gin.Context) {
 	}
 
 	queryLimit := pageSize + 1
-	if random {
-		orderClause = randomSearchOrderClause(totalCount)
-	}
-
-	// Query
 	selectQuery := fmt.Sprintf(`
 		SELECT content_id, dvd_id, title_en, title_ja, runtime_mins, release_date,
 			   jacket_thumb_url, site_id, service_code
@@ -398,6 +394,9 @@ func searchVideos(c *gin.Context) {
 		LIMIT $%d OFFSET $%d
 	`, whereClause, orderClause, argIndex, argIndex+1)
 	args = append(args, queryLimit, offset)
+	if random {
+		selectQuery, args = randomSearchSQL(whereClause, args[:len(args)-2], argIndex, queryLimit, offset, rand.Float64())
+	}
 
 	rows, err := pool.Query(ctx, selectQuery, args...)
 	if err != nil {
@@ -435,8 +434,45 @@ func searchVideos(c *gin.Context) {
 	})
 }
 
-func randomSearchOrderClause(totalCount int) string {
-	return "ORDER BY RANDOM()"
+func shouldCountSearchTotal(includeTotal bool, _ bool) bool {
+	return includeTotal
+}
+
+func randomSearchSQL(whereClause string, filterArgs []interface{}, argIndex int, limit int, offset int, seed float64) (string, []interface{}) {
+	seedArg := argIndex
+	branchLimitArg := argIndex + 1
+	limitArg := argIndex + 2
+	offsetArg := argIndex + 3
+	branchLimit := offset + limit
+	args := append(append([]interface{}{}, filterArgs...), seed, branchLimit, limit, offset)
+	sql := fmt.Sprintf(`
+		WITH forward AS (
+			SELECT content_id, dvd_id, title_en, title_ja, runtime_mins, release_date,
+				   jacket_thumb_url, site_id, service_code, random_key, 0 AS random_branch
+			FROM derived_video
+			%s AND random_key >= $%d
+			ORDER BY random_key ASC, content_id ASC
+			LIMIT $%d
+		),
+		wrap AS (
+			SELECT content_id, dvd_id, title_en, title_ja, runtime_mins, release_date,
+				   jacket_thumb_url, site_id, service_code, random_key, 1 AS random_branch
+			FROM derived_video
+			%s AND random_key < $%d
+			ORDER BY random_key ASC, content_id ASC
+			LIMIT $%d
+		)
+		SELECT content_id, dvd_id, title_en, title_ja, runtime_mins, release_date,
+			   jacket_thumb_url, site_id, service_code
+		FROM (
+			SELECT * FROM forward
+			UNION ALL
+			SELECT * FROM wrap
+		) random_candidates
+		ORDER BY random_branch ASC, random_key ASC, content_id ASC
+		LIMIT $%d OFFSET $%d
+	`, whereClause, seedArg, branchLimitArg, whereClause, seedArg, branchLimitArg, limitArg, offsetArg)
+	return sql, args
 }
 
 // applyNameFilter resolves a *_name parameter to ID(s) and adds to WHERE clause.
