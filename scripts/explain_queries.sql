@@ -16,6 +16,15 @@ FROM derived_video
 WHERE lower(replace(replace(replace(dvd_id, '-', ''), '_', ''), ' ', '')) = lower(replace(replace(replace('ABC-123', '-', ''), '_', ''), ' ', ''))
 LIMIT 20;
 
+\echo 'dvd fallback ilike'
+EXPLAIN (FORMAT TEXT)
+SELECT content_id, dvd_id, title_en, title_ja, runtime_mins, release_date,
+       jacket_thumb_url, site_id, service_code
+FROM derived_video
+WHERE dvd_id ILIKE '%ABC-123%'
+ORDER BY release_date DESC NULLS LAST, content_id DESC
+LIMIT 21 OFFSET 0;
+
 \echo 'actress filter'
 EXPLAIN (FORMAT TEXT)
 SELECT v.content_id, v.dvd_id, v.title_en, v.title_ja, v.runtime_mins, v.release_date,

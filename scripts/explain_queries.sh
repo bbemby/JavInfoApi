@@ -9,6 +9,7 @@ if [[ "${DRY_RUN:-0}" == "1" ]]; then
   declare -a REQUIRED_PROBES=(
     "videos list default order"
     "dvd lookup normalized"
+    "dvd fallback ilike"
     "actress filter"
     "category filter"
     "supplement movie list"
