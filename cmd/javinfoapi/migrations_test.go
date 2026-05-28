@@ -197,6 +197,31 @@ func TestDocsSQLIncludesActressVideoCountsMigration(t *testing.T) {
 	}
 }
 
+func TestDocsSQLIncludesDVDIDTrigramIndexMigration(t *testing.T) {
+	migrations, err := loadMigrationFiles("../../docs/sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, migration := range migrations {
+		if migration.Name == "009_dvd_id_trgm_index.sql" {
+			found = true
+			for _, want := range []string{
+				"idx_derived_video_dvd_id_trgm",
+				"dvd_id gin_trgm_ops",
+				"ANALYZE derived_video",
+			} {
+				if !strings.Contains(migration.SQL, want) {
+					t.Fatalf("migration SQL missing %q: %s", want, migration.SQL)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatal("009_dvd_id_trgm_index.sql was not loaded")
+	}
+}
+
 func TestPrintMigrationDryRunIncludesChecksums(t *testing.T) {
 	var out bytes.Buffer
 	files := []migrationFile{{Name: "001_first.sql", Checksum: "abc123"}}
