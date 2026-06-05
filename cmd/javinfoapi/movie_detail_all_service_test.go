@@ -137,9 +137,10 @@ func TestMovieDetailAllServiceTimesOutSlowProviderWithoutFailingFastProvider(t *
 
 	started := time.Now()
 	result, err := service.EnrichMovie(context.Background(), "UMD-1010")
-	var partialErr *partialMovieDetailRetryError
-	if !errors.As(err, &partialErr) {
-		t.Fatalf("EnrichMovie error = %v, want partial retry error", err)
+	// A fast provider succeeding means the job succeeds; the slow/timed-out
+	// provider is recorded as a partial failure (warning), not a job failure.
+	if err != nil {
+		t.Fatalf("EnrichMovie error = %v, want success when fast provider enriched", err)
 	}
 	if elapsed := time.Since(started); elapsed > 500*time.Millisecond {
 		t.Fatalf("EnrichMovie took %s, want slow provider isolated", elapsed)
@@ -168,7 +169,7 @@ func TestMovieDetailAllServiceDefaultTimeoutAllowsProxyBackedSources(t *testing.
 	}
 }
 
-func TestMovieDetailAllServiceTreatsCoolingDownProviderAsPartialRetry(t *testing.T) {
+func TestMovieDetailAllServiceSucceedsWhenAnotherProviderCoolingDown(t *testing.T) {
 	previous := supplementSourceHealth
 	manager := NewSourceHealthManager()
 	supplementSourceHealth = manager
@@ -201,9 +202,10 @@ func TestMovieDetailAllServiceTreatsCoolingDownProviderAsPartialRetry(t *testing
 	)
 
 	result, err := service.EnrichMovie(context.Background(), "MIAA-935")
-	var partialErr *partialMovieDetailRetryError
-	if !errors.As(err, &partialErr) {
-		t.Fatalf("EnrichMovie error = %v, want partial retry error", err)
+	// jav321 enriched the movie, so the job succeeds even though fanza is cooling
+	// down; the cooling-down source is reported as a partial-failure warning.
+	if err != nil {
+		t.Fatalf("EnrichMovie error = %v, want success when jav321 enriched", err)
 	}
 	if result.TotalFound != 1 || result.ProviderStatus[jav321SourceName] != "succeeded" {
 		t.Fatalf("result = %+v, want jav321 success", result)

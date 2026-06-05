@@ -155,7 +155,9 @@ func (s *MovieDetailAllService) EnrichMovie(ctx context.Context, sourceMovieID s
 				summary.ProviderStatus[taskResult.source] = "deferred"
 				hasRetryableError = true
 			} else {
-				supplementSourceHealth.RecordFailure(taskResult.source, taskResult.err)
+				if shouldRecordSupplementSourceFailure(taskResult.err) {
+					supplementSourceHealth.RecordFailure(taskResult.source, taskResult.err)
+				}
 				summary.ProviderStatus[taskResult.source] = "failed"
 				if isRetryableSupplementJobError(taskResult.err) {
 					hasRetryableError = true
@@ -191,16 +193,23 @@ func (s *MovieDetailAllService) EnrichMovie(ctx context.Context, sourceMovieID s
 	if len(errorsBySource) > 0 {
 		summary.Errors = errorsBySource
 	}
+	// If at least one provider enriched the movie, the job succeeded. Remaining
+	// per-source failures (cooling down, cloudflare-gated, no candidate) are kept
+	// in ProviderStatus/Errors and surfaced as a warning by
+	// movieDetailResultWarning — they must NOT fail the whole job and retry it,
+	// or permanently-broken sources (javlibrary cloudflare, mgstage 403) would
+	// drive every detail job into the retry/failure storm.
+	if len(summary.Details) > 0 {
+		return summary, nil
+	}
+	// Nothing succeeded.
+	if allErrorsAreContextCancellation(errorsBySource) {
+		return summary, context.Canceled
+	}
 	if hasRetryableError {
 		return summary, &partialMovieDetailRetryError{message: "partial retryable detail failures: " + formatSourceErrors(errorsBySource)}
 	}
-	if len(summary.Details) == 0 {
-		if allErrorsAreContextCancellation(errorsBySource) {
-			return summary, context.Canceled
-		}
-		return summary, fmt.Errorf("all detail sources failed: %s", formatSourceErrors(errorsBySource))
-	}
-	return summary, nil
+	return summary, fmt.Errorf("all detail sources failed: %s", formatSourceErrors(errorsBySource))
 }
 
 func (s *MovieDetailAllService) movieDetailTasks(sourceMovieID string) []movieDetailTask {

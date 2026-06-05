@@ -348,7 +348,17 @@ func isCoolingDownSourceError(err error) bool {
 }
 
 func shouldRecordSupplementSourceFailure(err error) bool {
-	return err != nil && !isCoolingDownSourceError(err) && !isSourceBudgetWaitError(err) && !isContextCancellationError(err)
+	if err == nil || isCoolingDownSourceError(err) || isSourceBudgetWaitError(err) || isContextCancellationError(err) {
+		return false
+	}
+	// A per-movie miss ("no high-confidence candidate" / "not found") only means
+	// the source does not carry this particular title. It is not a source outage,
+	// so it must not count toward the cooldown circuit breaker — otherwise a few
+	// obscure movies drag healthy sources into a permanent degraded/cooling state.
+	if classifySupplementSourceError(err) == "no_candidate" {
+		return false
+	}
+	return true
 }
 
 func isRetryableSupplementJobError(err error) bool {
