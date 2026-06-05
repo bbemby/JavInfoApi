@@ -28,6 +28,7 @@ func scanSupplementMovieSummary(row rowScanner) (SupplementMovieSummary, error) 
 		&movie.Status, &movie.Confidence, &movie.NumberFamily, &movie.MatchStatus, &movie.MatchReason,
 		&movie.MatchCandidateCount, &movie.Source, &movie.SourceMovieID, &movie.SourceURL,
 		&movie.LocalActressID, &movie.ActressName, &movie.UpdatedAt,
+		&movie.CoverURL, &movie.CoverThumbURL, &movie.RuntimeMins, &movie.MakerName, &movie.CategoryNames,
 	)
 	if err != nil {
 		return movie, err

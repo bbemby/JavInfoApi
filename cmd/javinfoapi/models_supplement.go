@@ -267,6 +267,14 @@ type SupplementMovieSummary struct {
 	LocalActressID      *int      `json:"local_actress_id,omitempty"`
 	ActressName         *string   `json:"actress_name,omitempty"`
 	UpdatedAt           time.Time `json:"updated_at"`
+	// Enriched display fields so the movie list can show a poster thumbnail and
+	// key metadata. cover_url is stored on the row; the rest are the
+	// best-confidence value resolved from supplement_movie_field_values.
+	CoverURL      *string `json:"cover_url,omitempty"`
+	CoverThumbURL *string `json:"cover_thumb_url,omitempty"`
+	RuntimeMins   *string `json:"runtime_mins,omitempty"`
+	MakerName     *string `json:"maker_name,omitempty"`
+	CategoryNames *string `json:"category_names,omitempty"`
 }
 
 type SupplementMovieSources struct {

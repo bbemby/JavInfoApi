@@ -84,7 +84,12 @@ func (r *supplementRepository) ListSupplementMovies(ctx context.Context, q Suppl
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 			SELECT id, canonical_number, title, release_date, matched_content_id, status, confidence,
 			       number_family, match_status, match_reason, match_candidate_count,
-			       source, source_movie_id, source_url, local_actress_id, actress_name, updated_at
+			       source, source_movie_id, source_url, local_actress_id, actress_name, updated_at,
+			       cover_url,
+			       (SELECT f.field_value FROM supplement_movie_field_values f WHERE f.supplement_movie_id = movies.id AND f.field_name = 'cover_thumb_url' AND f.field_value <> '' ORDER BY f.confidence DESC, f.fetched_at DESC LIMIT 1) AS cover_thumb_url,
+			       (SELECT f.field_value FROM supplement_movie_field_values f WHERE f.supplement_movie_id = movies.id AND f.field_name = 'runtime_mins' AND f.field_value <> '' ORDER BY f.confidence DESC, f.fetched_at DESC LIMIT 1) AS runtime_mins,
+			       (SELECT f.field_value FROM supplement_movie_field_values f WHERE f.supplement_movie_id = movies.id AND f.field_name = 'maker_name' AND f.field_value <> '' ORDER BY f.confidence DESC, f.fetched_at DESC LIMIT 1) AS maker_name,
+			       (SELECT f.field_value FROM supplement_movie_field_values f WHERE f.supplement_movie_id = movies.id AND f.field_name = 'category_names' AND f.field_value <> '' ORDER BY f.confidence DESC, f.fetched_at DESC LIMIT 1) AS category_names
 		FROM (
 			SELECT DISTINCT ON (sm.id)
 				sm.id, sm.canonical_number, sm.title, sm.release_date, sm.matched_content_id,
@@ -96,7 +101,7 @@ func (r *supplementRepository) ListSupplementMovies(ctx context.Context, q Suppl
 				sm.match_reason,
 				COALESCE(candidate_counts.match_candidate_count, 0) AS match_candidate_count,
 				smi.source, smi.source_movie_id, smi.source_url,
-				sma.local_actress_id, sma.actress_name, sm.updated_at
+				sma.local_actress_id, sma.actress_name, sm.updated_at, sm.cover_url
 			FROM supplement_movies sm
 			LEFT JOIN supplement_movie_identities smi ON smi.supplement_movie_id = sm.id
 			LEFT JOIN supplement_movie_actresses sma ON sma.supplement_movie_id = sm.id
