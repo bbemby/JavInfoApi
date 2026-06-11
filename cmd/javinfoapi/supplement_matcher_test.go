@@ -15,14 +15,57 @@ func TestDecideMovieMatchExactSingleAutoMatches(t *testing.T) {
 	}
 }
 
-func TestDecideMovieMatchMultipleExactLikeMatchesStayCandidate(t *testing.T) {
+func TestDecideMovieMatchMultipleRowsOfSameWorkAutoMatch(t *testing.T) {
+	// The r18 dump lists one work several times (mono/digital/rental rows
+	// sharing a dvd_id). That tie used to demote the decision to "candidate",
+	// which in production left ~95% of exact-number filmography hits
+	// unmatched (白石茉莉奈: 206/215 exact hits stuck as supplement_only).
+	// Same-work ties must auto match the best row.
 	profile := BuildMovieNumberProfile("SIVR-397", avbaseSourceName)
 	decision := DecideMovieMatch(profile, MovieMatchInput{Source: avbaseSourceName}, []r18MovieCandidate{
 		{ContentID: "sivr00397", DvdID: "SIVR-397"},
 		{ContentID: "sivr397", DvdID: "SIVR-397"},
 	})
-	if decision.MatchStatus != MatchStatusCandidate || decision.MatchedContentID != "" {
-		t.Fatalf("decision = %+v, want candidate because exact-like matches tie", decision)
+	if decision.MatchStatus != MatchStatusMatchedR18 || decision.MatchedContentID == "" {
+		t.Fatalf("decision = %+v, want auto match across same-work rows", decision)
+	}
+}
+
+func TestTopCandidatesAreSameWork(t *testing.T) {
+	// mono/digital rows of one work (padded vs plain content_id) → same work.
+	same := topCandidatesAreSameWork([]MovieMatchCandidate{
+		{ContentID: "juq00473", DvdID: "JUQ-473", Score: 95},
+		{ContentID: "juq473", DvdID: "JUQ-473", Score: 90},
+	}, 95)
+	if !same {
+		t.Fatalf("want same-work identity for mono/digital rows of JUQ-473")
+	}
+
+	// Close candidates from different works must NOT count as same work.
+	diff := topCandidatesAreSameWork([]MovieMatchCandidate{
+		{ContentID: "isd101", DvdID: "ISD-101", Score: 95},
+		{ContentID: "isd00102", DvdID: "ISD-102", Score: 90},
+	}, 95)
+	if diff {
+		t.Fatalf("want different-work identities for ISD-101 vs ISD-102")
+	}
+
+	// Candidates outside the 10-point ambiguity window are irrelevant.
+	windowed := topCandidatesAreSameWork([]MovieMatchCandidate{
+		{ContentID: "juq00473", DvdID: "JUQ-473", Score: 95},
+		{ContentID: "isd00102", DvdID: "ISD-102", Score: 20},
+	}, 95)
+	if !windowed {
+		t.Fatalf("low-score candidate outside window must not break same-work detection")
+	}
+
+	// Unparseable identity → conservative false.
+	unknown := topCandidatesAreSameWork([]MovieMatchCandidate{
+		{ContentID: "???", DvdID: "", Score: 95},
+		{ContentID: "juq473", DvdID: "JUQ-473", Score: 90},
+	}, 95)
+	if unknown {
+		t.Fatalf("unparseable candidate identity must disable same-work shortcut")
 	}
 }
 

@@ -32,6 +32,8 @@ func listSupplementJobs(c *gin.Context) {
 		Source:         c.Query("source"),
 		Status:         c.Query("status"),
 		LocalActressID: getQueryInt(c, "actress_id", 0),
+		ErrorProvider:  c.Query("error_provider"),
+		ErrorReason:    c.Query("error_reason"),
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})

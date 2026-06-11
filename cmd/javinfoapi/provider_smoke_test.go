@@ -54,6 +54,51 @@ func TestScoreMovieDetailFlagsDefaultPages(t *testing.T) {
 	}
 }
 
+func TestScoreMovieDetailFlagsIdentityWarnings(t *testing.T) {
+	tests := []struct {
+		name    string
+		detail  MovieDetail
+		warning string
+	}{
+		{
+			name: "unknown number family",
+			detail: MovieDetail{
+				Source:    fanzaSourceName,
+				RawNumber: "not-a-number",
+			},
+			warning: "identity_unknown",
+		},
+		{
+			name: "fc2 source id is not native digits",
+			detail: MovieDetail{
+				Source:        fc2SourceName,
+				SourceMovieID: "FC2-PPV-1234567",
+				RawNumber:     "FC2-PPV-1234567",
+			},
+			warning: "fc2_source_movie_id_not_digits",
+		},
+		{
+			name: "javlibrary provider id leaked as number",
+			detail: MovieDetail{
+				Source:           javlibrarySourceName,
+				SourceMovieID:    "javliabc123",
+				RawNumber:        "javliabc123",
+				DisplayNumber:    "JAVLIABC-123",
+				NormalizedNumber: "JAVLIABC123",
+			},
+			warning: "provider_id_used_as_number",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			quality := scoreMovieDetail(tt.detail)
+			if !hasStringItem(quality.Warnings, tt.warning) {
+				t.Fatalf("warnings = %#v, want %q", quality.Warnings, tt.warning)
+			}
+		})
+	}
+}
+
 func TestRunProviderSmokeSampleReturnsSummaryWithoutRawData(t *testing.T) {
 	previousFactory := providerSmokeDetailProviderFactory
 	providerSmokeDetailProviderFactory = func(source string) (DetailProvider, bool) {
@@ -87,6 +132,9 @@ func TestRunProviderSmokeSampleReturnsSummaryWithoutRawData(t *testing.T) {
 	}
 	if report.Detail.Title != "sample title" || report.Detail.SampleImageCount != 2 {
 		t.Fatalf("detail summary = %+v", report.Detail)
+	}
+	if report.Detail.CanonicalNumber != "UMD1010" || report.Detail.NumberFamily != MovieNumberFamilyDMMPadded {
+		t.Fatalf("identity summary = canonical %q family %q, want UMD1010/%s", report.Detail.CanonicalNumber, report.Detail.NumberFamily, MovieNumberFamilyDMMPadded)
 	}
 	encoded, err := json.Marshal(report)
 	if err != nil {

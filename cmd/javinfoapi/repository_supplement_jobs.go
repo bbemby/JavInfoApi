@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"regexp"
+	"strings"
 	"time"
 )
 
@@ -297,24 +299,7 @@ func (r *supplementRepository) GetSupplementJob(ctx context.Context, jobID int64
 }
 
 func (r *supplementRepository) ListSupplementJobs(ctx context.Context, q SupplementJobQuery) ([]SupplementJob, int, error) {
-	whereClause := "WHERE 1=1"
-	args := []interface{}{}
-	argIndex := 1
-	if q.Source != "" {
-		whereClause += fmt.Sprintf(" AND source = $%d", argIndex)
-		args = append(args, q.Source)
-		argIndex++
-	}
-	if q.Status != "" {
-		whereClause += fmt.Sprintf(" AND status = $%d", argIndex)
-		args = append(args, q.Status)
-		argIndex++
-	}
-	if q.LocalActressID > 0 {
-		whereClause += fmt.Sprintf(" AND local_actress_id = $%d", argIndex)
-		args = append(args, q.LocalActressID)
-		argIndex++
-	}
+	whereClause, args, argIndex := supplementJobListWhereClause(q)
 
 	var totalCount int
 	if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM source_fetch_jobs "+whereClause, args...).Scan(&totalCount); err != nil {
@@ -346,6 +331,59 @@ func (r *supplementRepository) ListSupplementJobs(ctx context.Context, q Supplem
 		jobs = append(jobs, job)
 	}
 	return jobs, totalCount, rows.Err()
+}
+
+func supplementJobListWhereClause(q SupplementJobQuery) (string, []interface{}, int) {
+	whereClause := "WHERE 1=1"
+	args := []interface{}{}
+	argIndex := 1
+	if q.Source != "" {
+		whereClause += fmt.Sprintf(" AND source = $%d", argIndex)
+		args = append(args, q.Source)
+		argIndex++
+	}
+	if q.Status != "" {
+		whereClause += fmt.Sprintf(" AND status = $%d", argIndex)
+		args = append(args, q.Status)
+		argIndex++
+	}
+	if q.LocalActressID > 0 {
+		whereClause += fmt.Sprintf(" AND local_actress_id = $%d", argIndex)
+		args = append(args, q.LocalActressID)
+		argIndex++
+	}
+	if errorProvider := normalizeSourceName(q.ErrorProvider); errorProvider != "" {
+		whereClause += fmt.Sprintf(" AND COALESCE(last_error, '') ~* $%d", argIndex)
+		args = append(args, fmt.Sprintf("(^|[:;]\\s*)%s:", regexp.QuoteMeta(errorProvider)))
+		argIndex++
+	}
+	if errorReasonPattern := supplementJobErrorReasonPattern(q.ErrorReason); errorReasonPattern != "" {
+		whereClause += fmt.Sprintf(" AND COALESCE(last_error, '') ~* $%d", argIndex)
+		args = append(args, errorReasonPattern)
+		argIndex++
+	}
+	return whereClause, args, argIndex
+}
+
+func supplementJobErrorReasonPattern(reason string) string {
+	switch strings.ToLower(strings.TrimSpace(reason)) {
+	case "concurrency_limit":
+		return "concurrency limit"
+	case "source_schema":
+		return "cannot unmarshal|low quality detail"
+	case "write_error":
+		return "sqlstate|not-null constraint|null value in column"
+	case "source_unavailable":
+		return "temporarily unavailable|source health control|cloudflare"
+	case "low_confidence":
+		return "no high-confidence|identity_unknown"
+	case "request_failed":
+		return "request failed|not found|forbidden|403|404"
+	case "other":
+		return "^(?!(.*(concurrency limit|cannot unmarshal|low quality detail|sqlstate|not-null constraint|null value in column|temporarily unavailable|source health control|cloudflare|no high-confidence|identity_unknown|request failed|not found|forbidden|403|404))).*$"
+	default:
+		return ""
+	}
 }
 
 func (r *supplementRepository) GetSupplementActressStatus(ctx context.Context, actressID int, source string) (SupplementActressStatus, error) {

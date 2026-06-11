@@ -106,7 +106,13 @@ func DecideMovieMatch(profile MovieNumberProfile, input MovieMatchInput, r18Cand
 	if len(scored) > 1 {
 		secondScore = scored[1].Score
 	}
-	autoMatch := best.Score >= 90 && (len(scored) == 1 || best.Score-secondScore >= 10) && !hasFamilyConflict(profile.Family, best.NumberFamily)
+	// The r18 dump routinely carries several rows per work (mono / digital /
+	// rental storefronts share one dvd_id), so "multiple close candidates" is
+	// usually a false ambiguity: every row in the window IS the work we're
+	// matching. When all close candidates resolve to the same canonical work
+	// identity, ambiguity must not block the auto match — pick the best row.
+	unambiguous := len(scored) == 1 || best.Score-secondScore >= 10 || topCandidatesAreSameWork(scored, best.Score)
+	autoMatch := best.Score >= 90 && unambiguous && !hasFamilyConflict(profile.Family, best.NumberFamily)
 	if autoMatch {
 		decision.MatchedContentID = best.ContentID
 		decision.MatchStatus = MatchStatusMatchedR18
@@ -232,6 +238,45 @@ func bestAliasMatch(profile MovieNumberProfile, source string, candidateValues m
 		}
 	}
 	return best, found
+}
+
+// topCandidatesAreSameWork reports whether every candidate inside the
+// ambiguity window (score within 10 of the best) is just another storefront
+// listing of the same work. Identity is the canonical number derived from the
+// candidate's dvd_id (falling back to content_id): mono `juq473`, digital
+// `juq00473` and rental `4juq473` all canonicalise to `JUQ473`.
+func topCandidatesAreSameWork(candidates []MovieMatchCandidate, bestScore float64) bool {
+	identity := ""
+	for i := range candidates {
+		if bestScore-candidates[i].Score >= 10 {
+			// Outside the ambiguity window: this candidate wouldn't block the
+			// auto match in the first place.
+			continue
+		}
+		key := candidateWorkIdentity(candidates[i])
+		if key == "" {
+			return false
+		}
+		if identity == "" {
+			identity = key
+			continue
+		}
+		if key != identity {
+			return false
+		}
+	}
+	return identity != ""
+}
+
+func candidateWorkIdentity(candidate MovieMatchCandidate) string {
+	for _, value := range []string{candidate.DvdID, candidate.ContentID} {
+		profile := BuildMovieNumberProfile(value, "")
+		canonical := normalizeMovieAliasValue(profile.CanonicalNumber)
+		if canonical != "" && profile.Family != MovieNumberFamilyUnknown {
+			return canonical
+		}
+	}
+	return ""
 }
 
 func candidateNumberFamily(candidate r18MovieCandidate) MovieNumberFamily {

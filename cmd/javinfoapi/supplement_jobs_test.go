@@ -402,6 +402,103 @@ func TestSupplementJobSerializesSourceMovieID(t *testing.T) {
 	}
 }
 
+func TestListSupplementJobsFiltersByErrorProvider(t *testing.T) {
+	withTestDB(t, func(ctx context.Context) {
+		source := "codex-provider-filter"
+		if err := newSupplementRepository(pool).EnsureSupplementRuntimeSchema(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `
+			DELETE FROM source_fetch_jobs
+			WHERE source = $1;
+		`, source); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO source_fetch_jobs (source, job_type, source_movie_id, status, last_error, created_at)
+			VALUES
+				($1, 'movie_detail', 'codex-avbase-match', 'failed', 'partial retryable detail failures: avbase: avbase request failed: 404 Not Found; fanza: no high-confidence fanza candidate', NOW()),
+				($1, 'movie_detail', 'codex-fanza-match', 'failed', 'partial retryable detail failures: fanza: no high-confidence fanza candidate', NOW() - INTERVAL '1 minute'),
+				($1, 'movie_detail', 'codex-mention-only', 'failed', 'partial retryable detail failures: fanza: avbase was mentioned inside another provider error', NOW() - INTERVAL '2 minutes'),
+				($1, 'movie_detail', 'codex-no-error', 'failed', NULL, NOW() - INTERVAL '3 minutes');
+		`, source); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `
+				DELETE FROM source_fetch_jobs
+				WHERE source = $1;
+			`, source)
+		})
+
+		jobs, totalCount, err := newSupplementRepository(pool).ListSupplementJobs(ctx, SupplementJobQuery{
+			Page:          1,
+			PageSize:      10,
+			Source:        source,
+			Status:        "failed",
+			ErrorProvider: avbaseSourceName,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if totalCount != 1 || len(jobs) != 1 {
+			t.Fatalf("filtered jobs total=%d len=%d, want one avbase failure", totalCount, len(jobs))
+		}
+		if jobs[0].SourceMovieID == nil || *jobs[0].SourceMovieID != "codex-avbase-match" {
+			t.Fatalf("filtered job source_movie_id = %v, want codex-avbase-match", jobs[0].SourceMovieID)
+		}
+	})
+}
+
+func TestListSupplementJobsFiltersByErrorReason(t *testing.T) {
+	withTestDB(t, func(ctx context.Context) {
+		source := "codex-reason-filter"
+		if err := newSupplementRepository(pool).EnsureSupplementRuntimeSchema(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `
+			DELETE FROM source_fetch_jobs
+			WHERE source = $1;
+		`, source); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO source_fetch_jobs (source, job_type, source_movie_id, status, last_error, created_at)
+			VALUES
+				($1, 'movie_detail', 'codex-concurrency', 'failed', 'supplement job concurrency limit reached', NOW()),
+				($1, 'movie_detail', 'codex-write', 'failed', 'ERROR: null value in column "sample_image_urls" of relation "source_movie_details" violates not-null constraint (SQLSTATE 23502)', NOW() - INTERVAL '1 minute'),
+				($1, 'movie_detail', 'codex-request', 'failed', 'avbase: avbase request failed: 404 Not Found', NOW() - INTERVAL '2 minutes');
+		`, source); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `
+				DELETE FROM source_fetch_jobs
+				WHERE source = $1;
+			`, source)
+		})
+
+		jobs, totalCount, err := newSupplementRepository(pool).ListSupplementJobs(ctx, SupplementJobQuery{
+			Page:        1,
+			PageSize:    10,
+			Source:      source,
+			Status:      "failed",
+			ErrorReason: "concurrency_limit",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if totalCount != 1 || len(jobs) != 1 {
+			t.Fatalf("filtered jobs total=%d len=%d, want one concurrency failure", totalCount, len(jobs))
+		}
+		if jobs[0].SourceMovieID == nil || *jobs[0].SourceMovieID != "codex-concurrency" {
+			t.Fatalf("filtered job source_movie_id = %v, want codex-concurrency", jobs[0].SourceMovieID)
+		}
+	})
+}
+
 func TestListSupplementSourcesReturnsCapabilities(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

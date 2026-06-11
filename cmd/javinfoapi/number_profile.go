@@ -53,13 +53,50 @@ type MovieNumberProfile struct {
 }
 
 var (
+	uncensoredNumberPrefixes = []string{
+		"HEYZO",
+		"HEYDOUGA",
+		"1PONDO",
+		"1PON",
+		"CARIB",
+		"CARIBBEANCOM",
+		"PACOPACOMAMA",
+		"PACO",
+		"TOKYOHOT",
+		"TOKYO",
+		"C0930",
+		"H0930",
+		"H4610",
+	}
+	amateurSurenPrefixes = []string{
+		"SIRO",
+		"LUXU",
+		"MAAN",
+		"SCUTE",
+		"ARA",
+		"GANA",
+	}
+
 	profileLetterNumberRegex       = regexp.MustCompile(`^([A-Z]+)([0-9]+)$`)
 	profileNumberLetterNumberRegex = regexp.MustCompile(`^([0-9]+)([A-Z]+)([0-9]+)$`)
 	profileFC2Regex                = regexp.MustCompile(`(?i)\bFC2(?:[-_\s]*PPV)?[-_\s]*([0-9]{3,})\b`)
 	profileWesternDateRegex        = regexp.MustCompile(`(?i)(?:^|[._\s-])(?:19|20)?[0-9]{2}[._\s-][0-9]{2}[._\s-][0-9]{2}(?:$|[._\s-])`)
 	profileDomesticRegex           = regexp.MustCompile(`^(?:MD|MD[A-Z]+|MKY|MKY[A-Z]+|KISS|MSD)[A-Z]*[0-9]+$`)
-	profileUncensoredRegex         = regexp.MustCompile(`^(?:HEYZO|1PONDO|1PON|CARIB|CARIBBEANCOM|PACOPACOMAMA|PACO|TOKYOHOT|TOKYO|C0930|H0930|H4610)[0-9A-Z]+$`)
+	profileUncensoredRegex         = prefixedNumberRegex(uncensoredNumberPrefixes, `[0-9A-Z]+`)
+	profileAmateurSurenRegex       = prefixedNumberRegex(amateurSurenPrefixes, `[0-9]+`)
 )
+
+func prefixedNumberRegex(prefixes []string, suffix string) *regexp.Regexp {
+	parts := make([]string, 0, len(prefixes))
+	for _, prefix := range prefixes {
+		prefix = strings.TrimSpace(prefix)
+		if prefix == "" {
+			continue
+		}
+		parts = append(parts, regexp.QuoteMeta(prefix))
+	}
+	return regexp.MustCompile(`^(?:` + strings.Join(parts, "|") + `)` + suffix + `$`)
+}
 
 func BuildMovieNumberProfile(raw string, source string) MovieNumberProfile {
 	source = normalizeSourceName(source)
@@ -159,7 +196,7 @@ func classifyMovieNumberFamily(identity string, normalized string, source string
 	if profileNumberLetterNumberRegex.MatchString(normalized) {
 		return MovieNumberFamilyAmateurSuren
 	}
-	if source == mgstageSourceName && regexp.MustCompile(`^(?:SIRO|LUXU|MAAN|S-CUTE|SCUTE|ARA|GANA)[0-9]+$`).MatchString(normalized) {
+	if (source == mgstageSourceName || source == localFileSourceName) && profileAmateurSurenRegex.MatchString(normalized) {
 		return MovieNumberFamilyAmateurSuren
 	}
 	matches := profileLetterNumberRegex.FindStringSubmatch(normalized)

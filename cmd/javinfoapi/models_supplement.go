@@ -204,6 +204,8 @@ type SupplementJobQuery struct {
 	Source         string
 	Status         string
 	LocalActressID int
+	ErrorProvider  string
+	ErrorReason    string
 }
 
 type SupplementJobStartResult struct {

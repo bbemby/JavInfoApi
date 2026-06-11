@@ -49,21 +49,23 @@ type DetailQuality struct {
 }
 
 type ProviderSmokeDetailSummary struct {
-	Title            string   `json:"title,omitempty"`
-	DisplayNumber    string   `json:"display_number,omitempty"`
-	NormalizedNumber string   `json:"normalized_number,omitempty"`
-	SourceURL        string   `json:"source_url,omitempty"`
-	ReleaseDate      string   `json:"release_date,omitempty"`
-	RuntimeMins      *int     `json:"runtime_mins,omitempty"`
-	MakerName        string   `json:"maker_name,omitempty"`
-	LabelName        string   `json:"label_name,omitempty"`
-	SeriesName       string   `json:"series_name,omitempty"`
-	CategoryNames    []string `json:"category_names,omitempty"`
-	ActorNames       []string `json:"actor_names,omitempty"`
-	CoverURL         string   `json:"cover_url,omitempty"`
-	CoverThumbURL    string   `json:"cover_thumb_url,omitempty"`
-	SampleImageCount int      `json:"sample_image_count"`
-	SampleMovieURL   string   `json:"sample_movie_url,omitempty"`
+	Title            string            `json:"title,omitempty"`
+	CanonicalNumber  string            `json:"canonical_number,omitempty"`
+	NumberFamily     MovieNumberFamily `json:"number_family,omitempty"`
+	DisplayNumber    string            `json:"display_number,omitempty"`
+	NormalizedNumber string            `json:"normalized_number,omitempty"`
+	SourceURL        string            `json:"source_url,omitempty"`
+	ReleaseDate      string            `json:"release_date,omitempty"`
+	RuntimeMins      *int              `json:"runtime_mins,omitempty"`
+	MakerName        string            `json:"maker_name,omitempty"`
+	LabelName        string            `json:"label_name,omitempty"`
+	SeriesName       string            `json:"series_name,omitempty"`
+	CategoryNames    []string          `json:"category_names,omitempty"`
+	ActorNames       []string          `json:"actor_names,omitempty"`
+	CoverURL         string            `json:"cover_url,omitempty"`
+	CoverThumbURL    string            `json:"cover_thumb_url,omitempty"`
+	SampleImageCount int               `json:"sample_image_count"`
+	SampleMovieURL   string            `json:"sample_movie_url,omitempty"`
 }
 
 type providerSmokeDetailProviderFactoryFunc func(string) (DetailProvider, bool)
@@ -150,8 +152,11 @@ func scoreMovieDetail(detail MovieDetail) DetailQuality {
 }
 
 func summarizeProviderSmokeDetail(detail MovieDetail) ProviderSmokeDetailSummary {
+	profile := movieDetailNumberProfile(detail)
 	summary := ProviderSmokeDetailSummary{
 		Title:            detail.Title,
+		CanonicalNumber:  profile.CanonicalNumber,
+		NumberFamily:     profile.Family,
 		DisplayNumber:    detail.DisplayNumber,
 		NormalizedNumber: detail.NormalizedNumber,
 		SourceURL:        detail.SourceURL,
@@ -180,7 +185,51 @@ func detailQualityWarnings(detail MovieDetail) []string {
 	if looksLikeDefaultImage(detail.CoverURL) || looksLikeDefaultImage(detail.CoverThumbURL) {
 		warnings = append(warnings, "default_image")
 	}
+	warnings = append(warnings, detailIdentityWarnings(detail)...)
 	return warnings
+}
+
+func detailIdentityWarnings(detail MovieDetail) []string {
+	warnings := []string{}
+	profile := movieDetailNumberProfile(detail)
+	if profile.CanonicalNumber == "" || profile.Family == MovieNumberFamilyUnknown {
+		warnings = append(warnings, "identity_unknown")
+	}
+	source := normalizeSourceName(detail.Source)
+	if source == fc2SourceName && strings.TrimSpace(detail.SourceMovieID) != "" && !isDigitsOnly(detail.SourceMovieID) {
+		warnings = append(warnings, "fc2_source_movie_id_not_digits")
+	}
+	if source == javlibrarySourceName && javLibraryProviderIDUsedAsNumber(detail) {
+		warnings = append(warnings, "provider_id_used_as_number")
+	}
+	return warnings
+}
+
+func javLibraryProviderIDUsedAsNumber(detail MovieDetail) bool {
+	sourceMovieID := strings.TrimSpace(detail.SourceMovieID)
+	if !strings.HasPrefix(strings.ToLower(sourceMovieID), "javli") {
+		return false
+	}
+	sourceIDKey := normalizeMovieAliasValue(sourceMovieID)
+	for _, value := range []string{detail.RawNumber, detail.DisplayNumber, detail.NormalizedNumber} {
+		if normalizeMovieAliasValue(value) == sourceIDKey {
+			return true
+		}
+	}
+	return false
+}
+
+func isDigitsOnly(value string) bool {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return false
+	}
+	for _, r := range value {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func looksLikeDefaultTitle(title string) bool {
