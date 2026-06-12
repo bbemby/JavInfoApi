@@ -40,6 +40,8 @@ func registerVideoRoutes(r gin.IRouter) {
 	r.GET("/api/v1/videos", listVideos)
 	r.GET("/api/v1/videos/search", searchVideos)
 	r.GET("/api/v1/videos/:content_id", getVideo)
+	r.GET("/api/v1/catalog/videos", listCatalogVideos)
+	r.GET("/api/v1/catalog/videos/:catalog_id", getCatalogVideo)
 	r.POST("/api/v1/videos/batch", batchGetVideos)
 	r.POST("/api/v1/videos/lookup", batchLookupVideos)
 }

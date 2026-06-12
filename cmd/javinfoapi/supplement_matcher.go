@@ -401,26 +401,35 @@ func unicodeIsHumanNameRune(r rune) bool {
 }
 
 func addUniqueCanonicalBonus(candidates []MovieMatchCandidate) {
-	canonicalIndex := -1
+	canonicalIndexes := make([]int, 0, len(candidates))
+	workIdentity := ""
 	for i := range candidates {
 		if !matchCandidateHasEvidence(candidates[i], "canonical_number") {
 			continue
 		}
-		if canonicalIndex >= 0 {
+		identity := candidateWorkIdentity(candidates[i])
+		if identity == "" {
 			return
 		}
-		canonicalIndex = i
+		if workIdentity == "" {
+			workIdentity = identity
+		} else if identity != workIdentity {
+			return
+		}
+		canonicalIndexes = append(canonicalIndexes, i)
 	}
-	if canonicalIndex < 0 {
+	if len(canonicalIndexes) == 0 {
 		return
 	}
-	candidates[canonicalIndex].Score += 20
-	candidates[canonicalIndex].Reasons = append(candidates[canonicalIndex].Reasons, "唯一强候选")
-	candidates[canonicalIndex].Evidence = append(candidates[canonicalIndex].Evidence, MatchEvidence{
-		Kind:    "unique_canonical",
-		Message: "唯一强候选",
-		Score:   20,
-	})
+	for _, index := range canonicalIndexes {
+		candidates[index].Score += 20
+		candidates[index].Reasons = append(candidates[index].Reasons, "唯一强作品")
+		candidates[index].Evidence = append(candidates[index].Evidence, MatchEvidence{
+			Kind:    "unique_canonical",
+			Message: "唯一强作品",
+			Score:   20,
+		})
+	}
 }
 
 func matchCandidateHasEvidence(candidate MovieMatchCandidate, kind string) bool {

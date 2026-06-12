@@ -192,6 +192,99 @@ func TestResolvedActressVideosCanSkipTotalCount(t *testing.T) {
 	}
 }
 
+func TestCatalogSQLIncludesBaseAndOnlyUnmatchedSupplementMovies(t *testing.T) {
+	sql := catalogVideoSourceSQL()
+	for _, want := range []string{
+		"FROM derived_video v",
+		"v.service_code <> 'ebook'",
+		"FROM supplement_movies sm",
+		"sm.matched_content_id IS NULL",
+		"COALESCE(sm.status, '') <> 'manual_ignored'",
+		"COALESCE(sm.match_status, '') <> 'manual_ignored'",
+		"'supp:' || sm.id::text",
+		"UNION ALL",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("catalog source SQL missing %q: %s", want, sql)
+		}
+	}
+}
+
+func TestCatalogCountCanSkipTotal(t *testing.T) {
+	if sql := catalogVideosCountSQL("", false); sql != "" {
+		t.Fatalf("catalog count SQL should be empty when include_total=0, got %q", sql)
+	}
+	sql := catalogVideosCountSQL("WHERE 1=1", true)
+	if !strings.Contains(sql, "SELECT COUNT(*)") || !strings.Contains(sql, "catalog_videos") {
+		t.Fatalf("catalog count SQL should count the unified catalog, got %q", sql)
+	}
+}
+
+func TestCatalogDetailSQLIncludesFullBaseMetadata(t *testing.T) {
+	sql := catalogVideoDetailSQL()
+	for _, want := range []string{
+		"v.comment_en",
+		"v.comment_ja",
+		"v.maker_id",
+		"v.label_id",
+		"v.series_id",
+		"v.gallery_thumb_first",
+		"v.gallery_thumb_last",
+		"v.site_id",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("catalog detail SQL missing %q: %s", want, sql)
+		}
+	}
+}
+
+func TestCatalogOrderClauseSupportsEmbySortFields(t *testing.T) {
+	sql, err := catalogOrderClause("title:asc,score:desc,runtime_mins:asc", "")
+	if err != nil {
+		t.Fatalf("catalogOrderClause returned error: %v", err)
+	}
+	for _, want := range []string{
+		"COALESCE(NULLIF(title_ja, ''), NULLIF(title_en, ''), NULLIF(dvd_id, ''), content_id) ASC NULLS LAST",
+		"score DESC NULLS LAST",
+		"runtime_mins ASC NULLS LAST",
+		"content_id ASC",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("catalog order SQL missing %q: %s", want, sql)
+		}
+	}
+}
+
+func TestCatalogOrderClauseSupportsStableRandomSeed(t *testing.T) {
+	first, err := catalogOrderClause("random:asc", "session-seed")
+	if err != nil {
+		t.Fatalf("catalogOrderClause returned error: %v", err)
+	}
+	second, err := catalogOrderClause("random:asc", "session-seed")
+	if err != nil {
+		t.Fatalf("catalogOrderClause returned error: %v", err)
+	}
+	other, err := catalogOrderClause("random:asc", "other-seed")
+	if err != nil {
+		t.Fatalf("catalogOrderClause returned error: %v", err)
+	}
+	if first != second {
+		t.Fatalf("same random seed produced different SQL: %q != %q", first, second)
+	}
+	if first == other {
+		t.Fatalf("different random seeds produced identical SQL: %q", first)
+	}
+	if !strings.Contains(first, "md5(content_id ||") {
+		t.Fatalf("random order SQL should hash content_id: %s", first)
+	}
+}
+
+func TestCatalogOrderClauseRejectsUnknownField(t *testing.T) {
+	if _, err := catalogOrderClause("unsupported:asc", ""); err == nil {
+		t.Fatal("catalogOrderClause accepted an unsupported field")
+	}
+}
+
 func TestSimpleEntityListsCanSkipTotalCount(t *testing.T) {
 	if shouldCountEntityTotal(false) {
 		t.Fatal("simple entity lists with include_total=0 should skip COUNT(*)")
