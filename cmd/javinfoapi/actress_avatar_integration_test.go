@@ -103,11 +103,17 @@ func TestListActressesCanFilterByValidAvatarHealth(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &filtered); err != nil {
 			t.Fatal(err)
 		}
-		if filtered.TotalCount != 1 || filtered.TotalPages != 1 || len(filtered.Data) != 1 {
-			t.Fatalf("filtered response = %+v, want one valid-avatar actress", filtered)
+		// Keep actresses with an image that is health-valid (900011) or not yet
+		// probed (900013); drop the one confirmed invalid (900012).
+		if filtered.TotalCount != 2 || filtered.TotalPages != 1 || len(filtered.Data) != 2 {
+			t.Fatalf("filtered response = %+v, want two avatar-bearing actresses", filtered)
 		}
-		if filtered.Data[0].ID != 900011 {
-			t.Fatalf("filtered actress id = %d, want 900011", filtered.Data[0].ID)
+		gotIDs := map[int]bool{}
+		for _, a := range filtered.Data {
+			gotIDs[a.ID] = true
+		}
+		if !gotIDs[900011] || !gotIDs[900013] || gotIDs[900012] {
+			t.Fatalf("filtered ids = %v, want {900011, 900013} and not 900012", gotIDs)
 		}
 	})
 }

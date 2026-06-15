@@ -41,6 +41,7 @@ func listActresses(c *gin.Context) {
 	healthJoin := ""
 	if hasValidAvatar {
 		healthJoin = actressAvatarHealthJoinSQL("a", actressAvatarOverrideAlias, actressAvatarHealthAlias)
+		whereClause += " AND " + actressValidAvatarWhereSQL("a", actressAvatarOverrideAlias, actressAvatarHealthAlias)
 	}
 
 	var totalCount int
