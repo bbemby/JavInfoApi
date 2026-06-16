@@ -39,9 +39,16 @@ func listActresses(c *gin.Context) {
 	}
 	overrideJoin := actressAvatarOverrideJoinSQL("a", actressAvatarOverrideAlias)
 	healthJoin := ""
+	// countsJoin only matters for the COUNT(*) query; the list query already
+	// LEFT JOINs derived_actress_video_counts (alias avc) on its own.
+	countsJoin := ""
 	if hasValidAvatar {
 		healthJoin = actressAvatarHealthJoinSQL("a", actressAvatarOverrideAlias, actressAvatarHealthAlias)
 		whereClause += " AND " + actressValidAvatarWhereSQL("a", actressAvatarOverrideAlias, actressAvatarHealthAlias)
+		// Discovery page: also hide actresses with at most one movie.
+		// ebooks are already excluded from avc.movie_count (see migration 011).
+		countsJoin = "LEFT JOIN derived_actress_video_counts avc ON avc.actress_id = a.id"
+		whereClause += " AND COALESCE(avc.movie_count, 0) > 1"
 	}
 
 	var totalCount int
@@ -51,7 +58,8 @@ func listActresses(c *gin.Context) {
 		%s
 		%s
 		%s
-	`, overrideJoin, healthJoin, whereClause), args...).Scan(&totalCount)
+		%s
+	`, overrideJoin, healthJoin, countsJoin, whereClause), args...).Scan(&totalCount)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
