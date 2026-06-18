@@ -25,6 +25,7 @@ type Config struct {
 	CacheTTLSeconds      int32
 	CORSAllowOrigins     []string
 	SourceProxyURL       string
+	CFSolverURL          string
 }
 
 func loadConfig() Config {
@@ -45,6 +46,7 @@ func loadConfig() Config {
 		CacheTTLSeconds:      getEnvInt("CACHE_TTL_SECONDS", 300),
 		CORSAllowOrigins:     getEnvList("CORS_ALLOW_ORIGINS"),
 		SourceProxyURL:       firstConfiguredEnv("JAVINFO_SOURCE_PROXY_URL", "SOURCE_PROXY_URL", "HTTP_PROXY", "HTTPS_PROXY"),
+		CFSolverURL:          firstConfiguredEnv("JAVINFO_CF_SOLVER_URL", "CF_SOLVER_URL"),
 	}
 }
 

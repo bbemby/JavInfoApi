@@ -188,3 +188,86 @@ func resumeSupplementSource(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, SupplementSourceActionResult{Source: source, Status: status.RuntimeStatus, Health: status})
 }
+
+// checkSupplementSource live-probes a single source and folds the result into
+// source health: a reachable source recovers to healthy (RecordSuccess clears
+// failures + cooldown), a real outage degrades it (RecordFailure). It ignores
+// the current cooldown on purpose — this is the manual "re-check & recover"
+// button, so it must run even while the source is paused.
+func checkSupplementSource(c *gin.Context) {
+	source := normalizeSourceName(c.Param("source"))
+	registry := DefaultSourceRegistry()
+	if _, ok := registry.Get(source); !ok || isAllSource(source) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported supplement source: " + source})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 90*time.Second)
+	defer cancel()
+
+	start := time.Now()
+	reachable, probeErr := probeSupplementSource(ctx, source)
+	durationMS := time.Since(start).Milliseconds()
+
+	if reachable {
+		supplementSourceHealth.RecordSuccess(source)
+	} else {
+		supplementSourceHealth.RecordFailure(source, probeErr)
+	}
+
+	var health SupplementSourceHealth
+	for _, s := range supplementSourceHealth.Statuses(registry) {
+		if s.Source == source {
+			health = s
+			break
+		}
+	}
+	result := gin.H{
+		"source":      source,
+		"status":      health.RuntimeStatus,
+		"health":      health,
+		"reachable":   reachable,
+		"duration_ms": durationMS,
+	}
+	if probeErr != nil {
+		result["error"] = probeErr.Error()
+		result["error_type"] = classifySupplementSourceError(probeErr)
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+// probeSupplementSource issues one lightweight, representative request against a
+// source. It returns reachable=true when the source answered (even with no
+// match — a "no candidate" miss still proves the site is up and not CF-blocked);
+// reachable=false only for genuine outages (cloudflare/timeout/network/http).
+func probeSupplementSource(ctx context.Context, source string) (bool, error) {
+	const probeKeyword = "SSIS-001"
+	const probeTalent = "三上悠亜"
+
+	var err error
+	switch {
+	case source == avbaseSourceName:
+		if provider, ok := newFilmographyProvider(source); ok {
+			_, err = provider.GetAllTalentFilmography(ctx, probeTalent)
+		} else {
+			return false, errors.New("no probe provider for source: " + source)
+		}
+	default:
+		if provider, ok := newSearchProvider(source); ok {
+			_, err = provider.SearchMovie(ctx, probeKeyword)
+		} else if provider, ok := newDetailProvider(source); ok {
+			_, err = provider.FetchMovieDetail(ctx, probeKeyword)
+		} else {
+			return false, errors.New("no probe provider for source: " + source)
+		}
+	}
+
+	if err == nil {
+		return true, nil
+	}
+	// A per-title miss is not a source outage — the site responded fine.
+	if classifySupplementSourceError(err) == "no_candidate" {
+		return true, nil
+	}
+	return false, err
+}

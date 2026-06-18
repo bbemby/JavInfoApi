@@ -109,10 +109,20 @@ func (c *JavBusClient) get(ctx context.Context, rawURL string) ([]byte, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("javbus request failed: %s", resp.Status)
+	raw, readErr := io.ReadAll(io.LimitReader(resp.Body, avbaseMaxResponseBytes+1))
+	ok := resp.StatusCode >= 200 && resp.StatusCode < 300
+	blocked := looksLikeCloudflareChallenge(resp.StatusCode, raw)
+	if ok && !blocked {
+		return raw, readErr
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, avbaseMaxResponseBytes+1))
+	// Cloudflare challenge or upstream error — retry through FlareSolverr if configured.
+	if blocked {
+		if body, _, cfErr := fetchViaCFSolver(ctx, rawURL, c.baseURL); cfErr == nil && !looksLikeCloudflareChallenge(http.StatusOK, body) {
+			return body, nil
+		}
+		return nil, fmt.Errorf("javbus cloudflare challenge returned")
+	}
+	return nil, fmt.Errorf("javbus request failed: %s", resp.Status)
 }
 
 func (c *JavBusClient) convertDetail(sourceMovieID, detailURL string, raw []byte) MovieDetail {

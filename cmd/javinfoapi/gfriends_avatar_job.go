@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"time"
 
@@ -38,10 +39,22 @@ func runGfriendsAvatarSyncSupplementJob(parentCtx context.Context, jobID int64) 
 	defer cancel()
 
 	repo := newSupplementRepository(pool)
+
+	// Skip the whole job when the gfriends source hasn't moved since the last
+	// successful sync — avoids re-downloading + re-verifying every avatar on a
+	// plain redeploy. A fresh import empties the overrides table, so this is nil
+	// then and the sync runs in full.
+	previousTimestamp, tsErr := lastSyncedGfriendsTimestamp(ctx, pool)
+	if tsErr != nil {
+		log.Printf("gfriends avatar sync: could not read last timestamp, running full sync: %v", tsErr)
+		previousTimestamp = nil
+	}
+
 	syncResult, writtenOverrides, err := syncGfriendsAvatarOverrides(ctx, pool, gfriendsSyncOptions{
-		Apply:           true,
-		ReplaceExisting: true,
-		ConflictPolicy:  gfriendsConflictPolicyInputer,
+		Apply:             true,
+		ReplaceExisting:   true,
+		ConflictPolicy:    gfriendsConflictPolicyInputer,
+		PreviousTimestamp: previousTimestamp,
 	})
 	if err != nil {
 		if isSupplementJobShutdownCancellation(parentCtx, err) {
@@ -49,6 +62,14 @@ func runGfriendsAvatarSyncSupplementJob(parentCtx context.Context, jobID int64) 
 			return
 		}
 		_ = markSupplementJobFailed(repo, jobID, err)
+		return
+	}
+
+	if syncResult.Skipped {
+		log.Printf("gfriends avatar sync: source unchanged (timestamp %v), skipping", previousTimestamp)
+		if err := markGfriendsAvatarSyncJobSucceeded(repo, jobID, syncResult, writtenOverrides, actressAvatarHealthResult{}); err != nil && !errors.Is(err, context.Canceled) {
+			_ = markSupplementJobFailed(repo, jobID, err)
+		}
 		return
 	}
 

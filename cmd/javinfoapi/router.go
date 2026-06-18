@@ -80,6 +80,7 @@ func registerSupplementRoutes(r *gin.Engine, cfg Config) {
 	supplementRoutes.POST("/providers/smoke", runSupplementProviderSmoke)
 	supplementRoutes.POST("/sources/:source/pause", pauseSupplementSource)
 	supplementRoutes.POST("/sources/:source/resume", resumeSupplementSource)
+	supplementRoutes.POST("/sources/:source/check", checkSupplementSource)
 	supplementRoutes.GET("/sources", listSupplementSources)
 	supplementRoutes.GET("/stats", getSupplementStats)
 }

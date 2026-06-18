@@ -34,6 +34,10 @@ type gfriendsSyncOptions struct {
 	FilePath            string
 	FiletreeURL         string
 	Output              io.Writer
+	// PreviousTimestamp, when set, lets the sync short-circuit: if the gfriends
+	// Filetree publishes the same timestamp we already synced, there is nothing
+	// new to map and the whole (network-heavy) job is skipped.
+	PreviousTimestamp *float64
 }
 
 type gfriendsActressSource struct {
@@ -63,6 +67,7 @@ type gfriendsSyncResult struct {
 	Overrides  []gfriendsAvatarOverride
 	Rejections map[string]int
 	Timestamp  *float64
+	Skipped    bool
 }
 
 type gfriendsFiletree struct {
@@ -81,11 +86,15 @@ type gfriendsEntry struct {
 type gfriendsMatchIndex map[string][]gfriendsEntry
 
 func planGfriendsAvatarOverrides(reader io.Reader, actresses []gfriendsActressSource, opts gfriendsSyncOptions) (gfriendsSyncResult, error) {
-	conflictPolicy, err := normalizeGfriendsConflictPolicy(opts.ConflictPolicy)
+	tree, err := parseGfriendsFiletree(reader)
 	if err != nil {
 		return gfriendsSyncResult{}, err
 	}
-	tree, err := parseGfriendsFiletree(reader)
+	return planGfriendsAvatarOverridesFromTree(tree, actresses, opts)
+}
+
+func planGfriendsAvatarOverridesFromTree(tree gfriendsFiletree, actresses []gfriendsActressSource, opts gfriendsSyncOptions) (gfriendsSyncResult, error) {
+	conflictPolicy, err := normalizeGfriendsConflictPolicy(opts.ConflictPolicy)
 	if err != nil {
 		return gfriendsSyncResult{}, err
 	}
@@ -459,11 +468,25 @@ func syncGfriendsAvatarOverrides(ctx context.Context, dbPool *pgxpool.Pool, opts
 	}
 	defer reader.Close()
 
+	tree, err := parseGfriendsFiletree(reader)
+	if err != nil {
+		return gfriendsSyncResult{}, 0, err
+	}
+
+	// Idempotency guard: if the gfriends Filetree timestamp matches what we last
+	// synced, the source is unchanged and re-mapping/avatar verification would be
+	// pure waste (the common case on a plain redeploy). After a catalog re-import
+	// the overrides table is empty, so PreviousTimestamp is nil and we proceed.
+	if opts.PreviousTimestamp != nil && tree.Information.Timestamp != nil &&
+		*opts.PreviousTimestamp == *tree.Information.Timestamp {
+		return gfriendsSyncResult{Timestamp: tree.Information.Timestamp, Skipped: true}, 0, nil
+	}
+
 	actresses, err := fetchGfriendsActresses(ctx, dbPool)
 	if err != nil {
 		return gfriendsSyncResult{}, 0, err
 	}
-	result, err := planGfriendsAvatarOverrides(reader, actresses, opts)
+	result, err := planGfriendsAvatarOverridesFromTree(tree, actresses, opts)
 	if err != nil {
 		return gfriendsSyncResult{}, 0, err
 	}
@@ -524,6 +547,22 @@ func minGfriendsInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// lastSyncedGfriendsTimestamp returns the newest gfriends Filetree timestamp
+// already recorded in the overrides table, or nil when none exist (e.g. right
+// after a catalog re-import, which recreates auxiliary tables empty).
+func lastSyncedGfriendsTimestamp(ctx context.Context, pool *pgxpool.Pool) (*float64, error) {
+	var ts *float64
+	err := pool.QueryRow(ctx, `
+		SELECT MAX(gfriends_timestamp)
+		FROM actress_avatar_overrides
+		WHERE source = 'gfriends'
+	`).Scan(&ts)
+	if err != nil {
+		return nil, err
+	}
+	return ts, nil
 }
 
 func fetchGfriendsActresses(ctx context.Context, pool *pgxpool.Pool) ([]gfriendsActressSource, error) {

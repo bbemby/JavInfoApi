@@ -95,13 +95,19 @@ func (c *JavLibraryClient) get(ctx context.Context, rawURL string) ([]byte, stri
 	}
 	defer resp.Body.Close()
 	raw, readErr := io.ReadAll(io.LimitReader(resp.Body, avbaseMaxResponseBytes+1))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		if javLibraryIsBlockedPage(string(raw)) {
-			return nil, resp.Request.URL.String(), fmt.Errorf("javlibrary cloudflare challenge returned")
-		}
-		return nil, resp.Request.URL.String(), fmt.Errorf("javlibrary request failed: %s", resp.Status)
+	blocked := javLibraryIsBlockedPage(string(raw)) || looksLikeCloudflareChallenge(resp.StatusCode, raw)
+	ok := resp.StatusCode >= 200 && resp.StatusCode < 300
+	if ok && !blocked {
+		return raw, resp.Request.URL.String(), readErr
 	}
-	return raw, resp.Request.URL.String(), readErr
+	// Cloudflare challenge or upstream error — retry through FlareSolverr if configured.
+	if blocked {
+		if body, finalURL, cfErr := fetchViaCFSolver(ctx, rawURL, c.baseURL); cfErr == nil && !javLibraryIsBlockedPage(string(body)) {
+			return body, finalURL, nil
+		}
+		return nil, resp.Request.URL.String(), fmt.Errorf("javlibrary cloudflare challenge returned")
+	}
+	return nil, resp.Request.URL.String(), fmt.Errorf("javlibrary request failed: %s", resp.Status)
 }
 
 func (c *JavLibraryClient) convertDetail(sourceMovieID, detailURL string, raw []byte) MovieDetail {

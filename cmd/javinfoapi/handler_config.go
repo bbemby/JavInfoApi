@@ -7,7 +7,8 @@ import (
 )
 
 type runtimeConfigPatch struct {
-	ProxyURL string `json:"proxy_url"`
+	ProxyURL    string  `json:"proxy_url"`
+	CFSolverURL *string `json:"cf_solver_url"`
 }
 
 func updateRuntimeConfig(c *gin.Context) {
@@ -17,8 +18,14 @@ func updateRuntimeConfig(c *gin.Context) {
 		return
 	}
 	setSourceProxyURL(patch.ProxyURL)
+	// cf_solver_url is a pointer so a proxy-only push leaves the solver untouched.
+	if patch.CFSolverURL != nil {
+		setSourceCFSolverURL(*patch.CFSolverURL)
+		cfSolverSession.reset()
+	}
 	c.JSON(http.StatusOK, gin.H{
-		"success":   true,
-		"proxy_url": getSourceProxyURL(),
+		"success":       true,
+		"proxy_url":     getSourceProxyURL(),
+		"cf_solver_url": getSourceCFSolverURL(),
 	})
 }

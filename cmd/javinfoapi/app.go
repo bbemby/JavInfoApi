@@ -39,6 +39,7 @@ func newApplication(ctx context.Context, cfg Config) (*application, error) {
 func configureRuntimeFromConfig(cfg Config) {
 	apiResponseCache.SetTTL(time.Duration(cfg.CacheTTLSeconds) * time.Second)
 	setSourceProxyURL(cfg.SourceProxyURL)
+	setSourceCFSolverURL(cfg.CFSolverURL)
 }
 
 func newHTTPServer(cfg Config, handler http.Handler) *http.Server {
