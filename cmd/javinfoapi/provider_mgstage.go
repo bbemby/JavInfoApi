@@ -76,6 +76,7 @@ func (c *MGStageClient) get(ctx context.Context, rawURL string) ([]byte, error) 
 	}
 	req.Header.Set("User-Agent", "curl/8.7.1")
 	req.Header.Set("Accept", "*/*")
+	req.Header.Set("Accept-Language", "ja,en-US;q=0.9,en;q=0.8")
 	req.AddCookie(&http.Cookie{Name: "adc", Value: "1"})
 	resp, err := c.httpClient.Do(req)
 	if err != nil {

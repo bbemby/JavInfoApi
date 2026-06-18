@@ -109,6 +109,7 @@ func (c *Jav321Client) get(ctx context.Context, method, rawURL string, body io.R
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X) AppleWebKit/537.36 Chrome/124 Safari/537.36")
 	req.Header.Set("Accept", "text/html")
+	req.Header.Set("Accept-Language", "ja,en-US;q=0.9,en;q=0.8")
 	req.Header.Set("Referer", c.baseURL)
 	if method == http.MethodPost {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

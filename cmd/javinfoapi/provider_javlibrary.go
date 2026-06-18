@@ -88,6 +88,7 @@ func (c *JavLibraryClient) get(ctx context.Context, rawURL string) ([]byte, stri
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X) AppleWebKit/537.36 Chrome/124 Safari/537.36")
 	req.Header.Set("Accept", "text/html")
+	req.Header.Set("Accept-Language", "ja,en-US;q=0.9,en;q=0.8")
 	req.Header.Set("Referer", c.baseURL)
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
