@@ -100,8 +100,11 @@ func (c *JavBusClient) get(ctx context.Context, rawURL string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X) AppleWebKit/537.36 Chrome/124 Safari/537.36")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
 	req.Header.Set("Accept", "text/html")
+	// JavBus/Cloudflare serves the age-verification gate to any request missing an
+	// Accept-Language header (a bot signal). Sending it returns the real page.
+	req.Header.Set("Accept-Language", "ja,en-US;q=0.9,en;q=0.8")
 	req.Header.Set("Referer", c.baseURL)
 	req.AddCookie(&http.Cookie{Name: "existmag", Value: "all"})
 	resp, err := c.httpClient.Do(req)
