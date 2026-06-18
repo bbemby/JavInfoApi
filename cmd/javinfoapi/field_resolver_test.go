@@ -129,8 +129,8 @@ func TestSupplementOnlyResolvedActressSQLUsesResolvedFieldValues(t *testing.T) {
 	got := supplementOnlyResolvedActressSQL()
 	for _, want := range []string{
 		"COALESCE(title_field.field_value, sm.title)",
-		"runtime_field.field_value::integer",
-		"COALESCE(release_field.field_value::date, sm.release_date)",
+		"NULLIF(substring(runtime_field.field_value from '^[[:space:]]*([0-9]+)'), '')::integer",
+		"COALESCE(CASE WHEN release_field.field_value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN substring(release_field.field_value from '^([0-9]{4}-[0-9]{2}-[0-9]{2})')::date ELSE NULL END, sm.release_date)",
 		"COALESCE(cover_thumb_field.field_value, cover_field.field_value, sm.cover_url)",
 		"field_name = 'cover_thumb_url'",
 		"field_name = 'sample_movie_url'",
@@ -144,8 +144,8 @@ func TestSupplementOnlyResolvedActressSQLUsesResolvedFieldValues(t *testing.T) {
 func TestMatchedR18ResolvedActressSQLUsesBaseFieldsBeforeSupplementFallback(t *testing.T) {
 	got := matchedR18ResolvedActressSQL()
 	for _, want := range []string{
-		"COALESCE(v.runtime_mins, runtime_field.field_value::integer)",
-		"COALESCE(v.release_date, release_field.field_value::date, sm.release_date)",
+		"COALESCE(v.runtime_mins, NULLIF(substring(runtime_field.field_value from '^[[:space:]]*([0-9]+)'), '')::integer)",
+		"COALESCE(v.release_date, CASE WHEN release_field.field_value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN substring(release_field.field_value from '^([0-9]{4}-[0-9]{2}-[0-9]{2})')::date ELSE NULL END, sm.release_date)",
 		"COALESCE(v.jacket_thumb_url, cover_thumb_field.field_value, cover_field.field_value, sm.cover_url)",
 		"COALESCE(v.jacket_full_url, cover_field.field_value, sm.cover_url)",
 		"COALESCE(v.sample_url, sample_field.field_value)",
@@ -160,8 +160,8 @@ func TestRefreshResolvedMovieSQLHandlesMatchedAndSupplementOnlyMovies(t *testing
 	got := refreshResolvedMovieSQL()
 	for _, want := range []string{
 		"CASE WHEN sm.matched_content_id IS NOT NULL THEN 'r18:' || v.content_id ELSE 'supp:' || sm.id::text END",
-		"COALESCE(v.runtime_mins, runtime_field.field_value::integer)",
-		"COALESCE(v.release_date, release_field.field_value::date, sm.release_date)",
+		"COALESCE(v.runtime_mins, NULLIF(substring(runtime_field.field_value from '^[[:space:]]*([0-9]+)'), '')::integer)",
+		"COALESCE(v.release_date, CASE WHEN release_field.field_value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN substring(release_field.field_value from '^([0-9]{4}-[0-9]{2}-[0-9]{2})')::date ELSE NULL END, sm.release_date)",
 		"COALESCE(v.jacket_thumb_url, cover_thumb_field.field_value, cover_field.field_value, sm.cover_url)",
 		"COALESCE(v.jacket_full_url, cover_field.field_value, sm.cover_url)",
 		"COALESCE(v.sample_url, sample_field.field_value)",

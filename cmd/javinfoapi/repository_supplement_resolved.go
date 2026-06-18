@@ -41,17 +41,17 @@ func refreshResolvedMovieSQL() string {
 			END),
 			v.title_en,
 			COALESCE(v.title_ja, title_field.field_value, sm.title),
-			COALESCE(v.runtime_mins, runtime_field.field_value::integer),
-			COALESCE(v.release_date, release_field.field_value::date, sm.release_date),
+			COALESCE(v.runtime_mins, NULLIF(substring(runtime_field.field_value from '^[[:space:]]*([0-9]+)'), '')::integer),
+			COALESCE(v.release_date, CASE WHEN release_field.field_value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN substring(release_field.field_value from '^([0-9]{4}-[0-9]{2}-[0-9]{2})')::date ELSE NULL END, sm.release_date),
 			COALESCE(v.jacket_thumb_url, cover_thumb_field.field_value, cover_field.field_value, sm.cover_url),
 			COALESCE(v.jacket_full_url, cover_field.field_value, sm.cover_url),
 			COALESCE(v.sample_url, sample_field.field_value),
 			COALESCE(v.service_code, 'supplement'),
 			CASE WHEN sm.matched_content_id IS NOT NULL THEN 'r18' ELSE 'supplement' END,
 			(CASE WHEN COALESCE(v.title_ja, v.title_en, title_field.field_value, sm.title) IS NOT NULL THEN 1 ELSE 0 END) +
-			(CASE WHEN COALESCE(v.release_date, release_field.field_value::date, sm.release_date) IS NOT NULL THEN 1 ELSE 0 END) +
+			(CASE WHEN COALESCE(v.release_date, CASE WHEN release_field.field_value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN substring(release_field.field_value from '^([0-9]{4}-[0-9]{2}-[0-9]{2})')::date ELSE NULL END, sm.release_date) IS NOT NULL THEN 1 ELSE 0 END) +
 			(CASE WHEN COALESCE(v.jacket_thumb_url, cover_thumb_field.field_value, cover_field.field_value, sm.cover_url) IS NOT NULL THEN 1 ELSE 0 END) +
-			(CASE WHEN COALESCE(v.runtime_mins, runtime_field.field_value::integer) IS NOT NULL THEN 1 ELSE 0 END),
+			(CASE WHEN COALESCE(v.runtime_mins, NULLIF(substring(runtime_field.field_value from '^[[:space:]]*([0-9]+)'), '')::integer) IS NOT NULL THEN 1 ELSE 0 END),
 			NOW()
 		FROM supplement_movies sm
 		LEFT JOIN derived_video v ON v.content_id = sm.matched_content_id
@@ -281,15 +281,15 @@ func supplementOnlyResolvedActressSQL() string {
 			END,
 			NULL,
 			COALESCE(title_field.field_value, sm.title),
-			runtime_field.field_value::integer,
-			COALESCE(release_field.field_value::date, sm.release_date),
+			NULLIF(substring(runtime_field.field_value from '^[[:space:]]*([0-9]+)'), '')::integer,
+			COALESCE(CASE WHEN release_field.field_value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN substring(release_field.field_value from '^([0-9]{4}-[0-9]{2}-[0-9]{2})')::date ELSE NULL END, sm.release_date),
 			COALESCE(cover_thumb_field.field_value, cover_field.field_value, sm.cover_url),
 			COALESCE(cover_field.field_value, sm.cover_url),
 			sample_field.field_value,
 			'supplement',
 			'supplement',
 			(CASE WHEN COALESCE(title_field.field_value, sm.title) IS NOT NULL THEN 1 ELSE 0 END) +
-			(CASE WHEN COALESCE(release_field.field_value::date, sm.release_date) IS NOT NULL THEN 1 ELSE 0 END) +
+			(CASE WHEN COALESCE(CASE WHEN release_field.field_value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN substring(release_field.field_value from '^([0-9]{4}-[0-9]{2}-[0-9]{2})')::date ELSE NULL END, sm.release_date) IS NOT NULL THEN 1 ELSE 0 END) +
 			(CASE WHEN COALESCE(cover_field.field_value, sm.cover_url) IS NOT NULL THEN 1 ELSE 0 END) +
 			(CASE WHEN runtime_field.field_value IS NOT NULL THEN 1 ELSE 0 END),
 			NOW()
@@ -382,17 +382,17 @@ func matchedR18ResolvedActressSQL() string {
 			END),
 			v.title_en,
 			COALESCE(v.title_ja, title_field.field_value, sm.title),
-			COALESCE(v.runtime_mins, runtime_field.field_value::integer),
-			COALESCE(v.release_date, release_field.field_value::date, sm.release_date),
+			COALESCE(v.runtime_mins, NULLIF(substring(runtime_field.field_value from '^[[:space:]]*([0-9]+)'), '')::integer),
+			COALESCE(v.release_date, CASE WHEN release_field.field_value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN substring(release_field.field_value from '^([0-9]{4}-[0-9]{2}-[0-9]{2})')::date ELSE NULL END, sm.release_date),
 			COALESCE(v.jacket_thumb_url, cover_thumb_field.field_value, cover_field.field_value, sm.cover_url),
 			COALESCE(v.jacket_full_url, cover_field.field_value, sm.cover_url),
 			COALESCE(v.sample_url, sample_field.field_value),
 			v.service_code,
 			'r18',
 			(CASE WHEN COALESCE(v.title_ja, v.title_en, title_field.field_value, sm.title) IS NOT NULL THEN 1 ELSE 0 END) +
-			(CASE WHEN COALESCE(v.release_date, release_field.field_value::date, sm.release_date) IS NOT NULL THEN 1 ELSE 0 END) +
+			(CASE WHEN COALESCE(v.release_date, CASE WHEN release_field.field_value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN substring(release_field.field_value from '^([0-9]{4}-[0-9]{2}-[0-9]{2})')::date ELSE NULL END, sm.release_date) IS NOT NULL THEN 1 ELSE 0 END) +
 			(CASE WHEN COALESCE(v.jacket_thumb_url, cover_thumb_field.field_value, cover_field.field_value, sm.cover_url) IS NOT NULL THEN 1 ELSE 0 END) +
-			(CASE WHEN COALESCE(v.runtime_mins, runtime_field.field_value::integer) IS NOT NULL THEN 1 ELSE 0 END),
+			(CASE WHEN COALESCE(v.runtime_mins, NULLIF(substring(runtime_field.field_value from '^[[:space:]]*([0-9]+)'), '')::integer) IS NOT NULL THEN 1 ELSE 0 END),
 			NOW()
 		FROM supplement_movies sm
 		JOIN derived_video v ON v.content_id = sm.matched_content_id
