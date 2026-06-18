@@ -265,9 +265,14 @@ func probeSupplementSource(ctx context.Context, source string) (bool, error) {
 	if err == nil {
 		return true, nil
 	}
-	// A per-title miss is not a source outage — the site responded fine.
-	if classifySupplementSourceError(err) == "no_candidate" {
+	// Only genuine "the site is down/blocked" errors mark a source unreachable.
+	// Everything else (no_candidate, a probe number that doesn't fit this
+	// source's ID format, parser quirks) means the provider is functioning — the
+	// generic SSIS-001 probe simply isn't carried by e.g. an uncensored maker.
+	switch classifySupplementSourceError(err) {
+	case "network", "timeout", "cloudflare", "http_status", "budget_wait":
+		return false, err
+	default:
 		return true, nil
 	}
-	return false, err
 }

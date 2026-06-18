@@ -15,13 +15,24 @@ func TestProviderCapabilitiesDeclareCatalogueAndDetailRoles(t *testing.T) {
 
 func TestAllDetailProviderSourcesUseCapabilityOrder(t *testing.T) {
 	got := allDetailProviderSources()
-	want := []string{avbaseSourceName, fanzaSourceName, mgstageSourceName, javbusSourceName, jav321SourceName, javlibrarySourceName, fc2SourceName}
-	if len(got) != len(want) {
-		t.Fatalf("sources = %+v, want %+v", got, want)
+	// The built-in 7 must remain the ordered prefix; metatube-backed sources
+	// follow (order matters for source ranking in the fan-out).
+	builtin := []string{avbaseSourceName, fanzaSourceName, mgstageSourceName, javbusSourceName, jav321SourceName, javlibrarySourceName, fc2SourceName}
+	if len(got) < len(builtin) {
+		t.Fatalf("sources = %+v, want at least builtin %+v", got, builtin)
 	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("sources[%d] = %q, want %q; all = %+v", i, got[i], want[i], got)
+	for i := range builtin {
+		if got[i] != builtin[i] {
+			t.Fatalf("sources[%d] = %q, want %q; all = %+v", i, got[i], builtin[i], got)
+		}
+	}
+	seen := map[string]bool{}
+	for _, s := range got {
+		seen[s] = true
+	}
+	for _, s := range metatubeSourceNames() {
+		if !seen[s] {
+			t.Fatalf("metatube source %q missing from detail provider sources %+v", s, got)
 		}
 	}
 }

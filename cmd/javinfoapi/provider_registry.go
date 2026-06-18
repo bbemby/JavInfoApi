@@ -26,7 +26,7 @@ type SourceRegistry struct {
 }
 
 func DefaultSourceRegistry() SourceRegistry {
-	return NewSourceRegistry([]SourceDescriptor{
+	descriptors := []SourceDescriptor{
 		{
 			Source:      avbaseSourceName,
 			DisplayName: "AVBase",
@@ -164,7 +164,9 @@ func DefaultSourceRegistry() SourceRegistry {
 				"score":        55,
 			},
 		},
-	})
+	}
+	descriptors = append(descriptors, metatubeSourceDescriptors()...)
+	return NewSourceRegistry(descriptors)
 }
 
 func NewSourceRegistry(descriptors []SourceDescriptor) SourceRegistry {

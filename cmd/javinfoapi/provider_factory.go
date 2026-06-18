@@ -29,7 +29,7 @@ func supportsDetailJobSource(source string) bool {
 }
 
 func providerCapabilityList() []ProviderCapability {
-	return []ProviderCapability{
+	builtin := []ProviderCapability{
 		{Source: avbaseSourceName, SupportsFilmography: true, SupportsDetail: true, FieldPriority: 80},
 		{Source: fanzaSourceName, SupportsSearch: true, SupportsDetail: true, FieldPriority: 95},
 		{Source: mgstageSourceName, SupportsSearch: true, SupportsDetail: true, FieldPriority: 90},
@@ -38,6 +38,7 @@ func providerCapabilityList() []ProviderCapability {
 		{Source: javlibrarySourceName, SupportsSearch: true, SupportsDetail: true, FieldPriority: 60},
 		{Source: fc2SourceName, SupportsSearch: true, SupportsDetail: true, FieldPriority: 88},
 	}
+	return append(builtin, metatubeProviderCapabilities()...)
 }
 
 func providerCapabilities() map[string]ProviderCapability {
@@ -76,7 +77,8 @@ func supplementSourceCapabilities() []SupplementSourceCapability {
 }
 
 func allKnownSupplementSources() []string {
-	return []string{avbaseSourceName, fanzaSourceName, mgstageSourceName, javbusSourceName, jav321SourceName, javlibrarySourceName, fc2SourceName}
+	builtin := []string{avbaseSourceName, fanzaSourceName, mgstageSourceName, javbusSourceName, jav321SourceName, javlibrarySourceName, fc2SourceName}
+	return append(builtin, metatubeSourceNames()...)
 }
 
 func allDetailProviderSources() []string {
@@ -125,6 +127,10 @@ func newDetailProvider(source string) (DetailProvider, bool) {
 	case fc2SourceName:
 		return NewFC2Client(), true
 	default:
+		// New supplement sources are served via the metatube adapter.
+		if p, ok := newMetatubeProvider(source); ok {
+			return p, true
+		}
 		return nil, false
 	}
 }

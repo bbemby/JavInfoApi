@@ -219,6 +219,12 @@ func (s *MovieDetailAllService) movieDetailTasks(sourceMovieID string) []movieDe
 		if detailProvider == nil {
 			continue
 		}
+		// Number-family routing: don't query a maker site that can't carry this
+		// number (e.g. a censored DMM number against an uncensored maker). Cuts
+		// wasted requests + ban risk when fanning out across many sources.
+		if !sourceAppliesToNumber(source, sourceMovieID) {
+			continue
+		}
 		if supplementSourceHealth.IsCoolingDown(source) {
 			tasks = append(tasks, movieDetailTask{
 				source: source,
