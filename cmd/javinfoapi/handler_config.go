@@ -18,11 +18,12 @@ func updateRuntimeConfig(c *gin.Context) {
 		return
 	}
 	setSourceProxyURL(patch.ProxyURL)
-	// cf_solver_url is a pointer so a proxy-only push leaves the solver untouched.
 	if patch.CFSolverURL != nil {
 		setSourceCFSolverURL(*patch.CFSolverURL)
-		cfSolverSession.reset()
 	}
+	// The solver's browser binds proxy + solver URL at session-create time, so any
+	// runtime change to either must rebuild the session.
+	cfSolverSession.reset()
 	c.JSON(http.StatusOK, gin.H{
 		"success":       true,
 		"proxy_url":     getSourceProxyURL(),

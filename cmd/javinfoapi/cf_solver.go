@@ -68,12 +68,17 @@ func (s *cfSolverSessionState) reset() {
 
 var cfSolverSession = &cfSolverSessionState{}
 
+type flareSolverrProxy struct {
+	URL string `json:"url"`
+}
+
 type flareSolverrRequest struct {
-	Cmd        string            `json:"cmd"`
-	URL        string            `json:"url,omitempty"`
-	Session    string            `json:"session,omitempty"`
-	MaxTimeout int               `json:"maxTimeout,omitempty"`
-	Headers    map[string]string `json:"headers,omitempty"`
+	Cmd        string             `json:"cmd"`
+	URL        string             `json:"url,omitempty"`
+	Session    string             `json:"session,omitempty"`
+	MaxTimeout int                `json:"maxTimeout,omitempty"`
+	Headers    map[string]string  `json:"headers,omitempty"`
+	Proxy      *flareSolverrProxy `json:"proxy,omitempty"`
 }
 
 type flareSolverrSolution struct {
@@ -124,10 +129,17 @@ func cfSolverEnsureSession(ctx context.Context, client *http.Client, solverURL s
 	if cfSolverSession.created {
 		return true
 	}
-	resp, err := cfSolverPost(ctx, client, solverURL, flareSolverrRequest{
+	createReq := flareSolverrRequest{
 		Cmd:     "sessions.create",
 		Session: cfSolverSessionID,
-	})
+	}
+	// Launch the solver's browser through the same proxy the direct fetches use,
+	// so it egresses from a routable (e.g. non-blocked / correct-geo) exit. Set at
+	// session-create time because the browser binds its proxy when it launches.
+	if proxy := getSourceProxyURL(); proxy != "" {
+		createReq.Proxy = &flareSolverrProxy{URL: proxy}
+	}
+	resp, err := cfSolverPost(ctx, client, solverURL, createReq)
 	if err != nil {
 		return false
 	}
@@ -191,6 +203,11 @@ func fetchViaCFSolver(ctx context.Context, targetURL, referer string) ([]byte, s
 	}
 	if strings.TrimSpace(referer) != "" {
 		base.Headers = map[string]string{"Referer": referer}
+	}
+	// Redundant with the session's proxy, but harmless and covers the sessionless
+	// fallback path.
+	if proxy := getSourceProxyURL(); proxy != "" {
+		base.Proxy = &flareSolverrProxy{URL: proxy}
 	}
 
 	// Two attempts: reuse the session; if FlareSolverr lost it (restart/expiry)

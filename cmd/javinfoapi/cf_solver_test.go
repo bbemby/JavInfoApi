@@ -59,6 +59,40 @@ func newFlareSolverrStub(t *testing.T, solvedHTML, finalURL string) *httptest.Se
 	}))
 }
 
+func TestCFSolverForwardsSourceProxy(t *testing.T) {
+	var sawProxy string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var req flareSolverrRequest
+		_ = json.Unmarshal(raw, &req)
+		if req.Proxy != nil && req.Proxy.URL != "" {
+			sawProxy = req.Proxy.URL
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if req.Cmd == "sessions.create" {
+			_ = json.NewEncoder(w).Encode(flareSolverrResponse{Status: "ok"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(flareSolverrResponse{
+			Status:   "ok",
+			Solution: flareSolverrSolution{URL: "https://example.com/", Status: 200, Response: "<html>ok</html>"},
+		})
+	}))
+	defer server.Close()
+
+	restoreSolver := setSourceCFSolverURLForTest(server.URL)
+	defer restoreSolver()
+	restoreProxy := setSourceProxyURLForTest("http://proxy.local:1082")
+	defer restoreProxy()
+
+	if _, _, err := fetchViaCFSolver(context.Background(), "https://example.com/", ""); err != nil {
+		t.Fatalf("fetchViaCFSolver: %v", err)
+	}
+	if sawProxy != "http://proxy.local:1082" {
+		t.Fatalf("solver did not receive source proxy, saw %q", sawProxy)
+	}
+}
+
 func TestJavLibraryFetchFallsBackToCFSolver(t *testing.T) {
 	// Origin always answers with a Cloudflare interstitial.
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
