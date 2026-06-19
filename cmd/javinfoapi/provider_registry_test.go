@@ -36,8 +36,11 @@ func TestDefaultSourceRegistry(t *testing.T) {
 	if !registry.Supports("mgstage", SourceCapabilityDetail) {
 		t.Fatal("mgstage should support detail")
 	}
-	if registry.Supports("mgstage", SourceCapabilityFilmography) || registry.Supports("javbus", SourceCapabilityFilmography) {
-		t.Fatal("only implemented catalogue providers should support filmography")
+	if registry.Supports("mgstage", SourceCapabilityFilmography) {
+		t.Fatal("mgstage has no filmography implementation and must not advertise it")
+	}
+	if !registry.Supports("javbus", SourceCapabilityFilmography) {
+		t.Fatal("javbus is an implemented 鸡源 and should support filmography")
 	}
 	if !registry.Supports("javlibrary", SourceCapabilityDetail) || !registry.Supports("javlibrary", SourceCapabilitySearch) {
 		t.Fatal("javlibrary should support detail and search")

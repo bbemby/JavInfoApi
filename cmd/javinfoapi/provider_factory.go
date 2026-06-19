@@ -33,7 +33,7 @@ func providerCapabilityList() []ProviderCapability {
 		{Source: avbaseSourceName, SupportsFilmography: true, SupportsDetail: true, FieldPriority: 80},
 		{Source: fanzaSourceName, SupportsSearch: true, SupportsDetail: true, FieldPriority: 95},
 		{Source: mgstageSourceName, SupportsSearch: true, SupportsDetail: true, FieldPriority: 90},
-		{Source: javbusSourceName, SupportsSearch: true, SupportsDetail: true, FieldPriority: 70},
+		{Source: javbusSourceName, SupportsFilmography: true, SupportsSearch: true, SupportsDetail: true, FieldPriority: 70},
 		{Source: jav321SourceName, SupportsSearch: true, SupportsDetail: true, FieldPriority: 65},
 		{Source: javlibrarySourceName, SupportsSearch: true, SupportsDetail: true, FieldPriority: 60},
 		{Source: fc2SourceName, SupportsSearch: true, SupportsDetail: true, FieldPriority: 88},
@@ -105,6 +105,8 @@ func newFilmographyProvider(source string) (FilmographyProvider, bool) {
 	switch normalizeSourceName(source) {
 	case avbaseSourceName:
 		return NewAVBaseClient(), true
+	case javbusSourceName:
+		return NewJavBusClient(), true
 	default:
 		return nil, false
 	}

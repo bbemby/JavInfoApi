@@ -87,6 +87,7 @@ func DefaultSourceRegistry() SourceRegistry {
 		{
 			Source:      "javbus",
 			DisplayName: "JavBus",
+			Filmography: true,
 			Detail:      true,
 			Search:      true,
 			Priority: map[string]int{
