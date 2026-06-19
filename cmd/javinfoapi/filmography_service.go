@@ -34,10 +34,29 @@ func (s *FilmographyService) SupplementActressFilmography(ctx context.Context, a
 	}
 
 	result := &SupplementFilmographyResult{
-		ActressID:   actressID,
-		ActressName: actressName,
-		Source:      s.provider.Source(),
-		TotalFound:  len(items),
+		ActressID:        actressID,
+		ActressName:      actressName,
+		Source:           s.provider.Source(),
+		TotalFound:       len(items),
+		IdentityVerified: true, // anchor source is verified by definition
+	}
+
+	// Cross-source identity alignment: a non-anchor 鸡源 is only merged when its
+	// works overlap the anchor (AVBase) set enough. Otherwise we keep the raw
+	// rows for provenance but do not resolve them into supplement_movies.
+	merge := true
+	if !isAnchorFilmographySource(s.provider.Source()) {
+		anchorNumbers, err := s.store.GetActressFilmographyNumbers(ctx, actressID, anchorFilmographySource)
+		if err != nil {
+			return nil, err
+		}
+		candidate := numberSet(collectFilmographyNumbers(items))
+		shared, ratio := filmographyNumberOverlap(numberSet(anchorNumbers), candidate)
+		verified := filmographyIdentityVerified(len(anchorNumbers), shared, ratio)
+		result.IdentityVerified = verified
+		result.IdentityShared = shared
+		result.IdentityRatio = ratio
+		merge = verified
 	}
 
 	for _, item := range items {
@@ -57,6 +76,11 @@ func (s *FilmographyService) SupplementActressFilmography(ctx context.Context, a
 			result.SourceUpdated++
 		}
 
+		if !merge {
+			result.UnverifiedItems++
+			continue
+		}
+
 		outcome, err := s.store.ResolveFilmographyItem(ctx, item)
 		if err != nil {
 			return nil, err
@@ -69,6 +93,11 @@ func (s *FilmographyService) SupplementActressFilmography(ctx context.Context, a
 		}
 	}
 
+	if !merge {
+		// Nothing merged — no resolved layer to refresh.
+		return result, nil
+	}
+
 	refreshed, err := s.store.RefreshResolvedActress(ctx, actressID)
 	if err != nil {
 		return nil, err
@@ -76,6 +105,14 @@ func (s *FilmographyService) SupplementActressFilmography(ctx context.Context, a
 	result.ResolvedRefreshed = refreshed
 
 	return result, nil
+}
+
+func collectFilmographyNumbers(items []FilmographyItem) []string {
+	numbers := make([]string, 0, len(items))
+	for _, item := range items {
+		numbers = append(numbers, item.NormalizedNumber)
+	}
+	return numbers
 }
 
 func bestActressLookupName(a Actress) string {

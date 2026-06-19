@@ -134,6 +134,11 @@ type SupplementFilmographyResult struct {
 	SupplementCreated int    `json:"supplement_created"`
 	MatchedR18        int    `json:"matched_r18"`
 	ResolvedRefreshed int    `json:"resolved_refreshed"`
+	// Identity alignment (non-anchor 鸡源 only).
+	IdentityVerified bool    `json:"identity_verified"`
+	IdentityShared   int     `json:"identity_shared"`
+	IdentityRatio    float64 `json:"identity_ratio"`
+	UnverifiedItems  int     `json:"unverified_items,omitempty"`
 }
 
 type FilmographyProvider interface {
@@ -156,6 +161,9 @@ type FilmographyStore interface {
 	UpsertSourceFilmographyItem(ctx context.Context, item FilmographyItem) (bool, error)
 	ResolveFilmographyItem(ctx context.Context, item FilmographyItem) (ResolveOutcome, error)
 	RefreshResolvedActress(ctx context.Context, actressID int) (int, error)
+	// GetActressFilmographyNumbers returns the distinct normalized numbers a
+	// given source has recorded for an actress (used for identity alignment).
+	GetActressFilmographyNumbers(ctx context.Context, actressID int, source string) ([]string, error)
 }
 
 type MovieDetailStore interface {

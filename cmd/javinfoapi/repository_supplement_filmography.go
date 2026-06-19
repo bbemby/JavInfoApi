@@ -33,6 +33,28 @@ func (r *supplementRepository) UpsertSourceFilmographyItem(ctx context.Context, 
 	return inserted, err
 }
 
+func (r *supplementRepository) GetActressFilmographyNumbers(ctx context.Context, actressID int, source string) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT DISTINCT normalized_number
+		FROM source_filmography_items
+		WHERE local_actress_id = $1 AND source = $2
+		  AND normalized_number IS NOT NULL AND normalized_number <> ''
+	`, actressID, normalizeSourceName(source))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	numbers := []string{}
+	for rows.Next() {
+		var number string
+		if err := rows.Scan(&number); err != nil {
+			return nil, err
+		}
+		numbers = append(numbers, number)
+	}
+	return numbers, rows.Err()
+}
+
 func (r *supplementRepository) ResolveFilmographyItem(ctx context.Context, item FilmographyItem) (ResolveOutcome, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {

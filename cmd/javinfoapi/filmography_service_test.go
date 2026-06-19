@@ -29,6 +29,11 @@ type fakeFilmographyStore struct {
 	refreshErr    error
 	storedItems   []FilmographyItem
 	resolvedItems []FilmographyItem
+	anchorNumbers []string
+}
+
+func (s *fakeFilmographyStore) GetActressFilmographyNumbers(ctx context.Context, actressID int, source string) ([]string, error) {
+	return s.anchorNumbers, nil
 }
 
 func (s *fakeFilmographyStore) GetActress(ctx context.Context, id int) (Actress, error) {
@@ -117,6 +122,69 @@ func TestSupplementActressFilmographyCountsInsertedUpdatedMatched(t *testing.T) 
 	}
 	if got.TotalFound != 2 || got.SourceInserted != 1 || got.SourceUpdated != 1 || got.MatchedR18 != 1 || got.SupplementCreated != 1 || got.ResolvedRefreshed != 2 {
 		t.Fatalf("unexpected result: %+v", got)
+	}
+}
+
+func TestSupplementActressFilmographyMergesVerifiedNonAnchorSource(t *testing.T) {
+	// javbus works overlap the avbase anchor heavily → verified → merged.
+	provider := &fakeFilmographyProvider{
+		source: "javbus",
+		items: []FilmographyItem{
+			{Source: "javbus", SourceMovieID: "AAA-001", NormalizedNumber: "AAA001"},
+			{Source: "javbus", SourceMovieID: "BBB-002", NormalizedNumber: "BBB002"},
+			{Source: "javbus", SourceMovieID: "CCC-003", NormalizedNumber: "CCC003"},
+			{Source: "javbus", SourceMovieID: "DDD-004", NormalizedNumber: "DDD004"},
+		},
+	}
+	store := &fakeFilmographyStore{
+		actress:       Actress{ID: 20, NameKanji: strPtr("テスト")},
+		anchorNumbers: []string{"AAA001", "BBB002", "CCC003", "ZZZ999"},
+		refreshCount:  4,
+	}
+	service := NewFilmographyService(provider, store)
+
+	got, err := service.SupplementActressFilmography(context.Background(), 20)
+	if err != nil {
+		t.Fatalf("error: %v", err)
+	}
+	if !got.IdentityVerified || got.IdentityShared != 3 {
+		t.Fatalf("expected verified with 3 shared, got %+v", got)
+	}
+	if len(store.resolvedItems) != 4 || got.UnverifiedItems != 0 {
+		t.Fatalf("verified source must merge all items; resolved=%d result=%+v", len(store.resolvedItems), got)
+	}
+}
+
+func TestSupplementActressFilmographySkipsUnverifiedNonAnchorSource(t *testing.T) {
+	// javbus works barely overlap the anchor (homonym actress) → not verified →
+	// stored for provenance but never resolved into supplement_movies.
+	provider := &fakeFilmographyProvider{
+		source: "javbus",
+		items: []FilmographyItem{
+			{Source: "javbus", SourceMovieID: "XXX-100", NormalizedNumber: "XXX100"},
+			{Source: "javbus", SourceMovieID: "YYY-200", NormalizedNumber: "YYY200"},
+			{Source: "javbus", SourceMovieID: "ZZZ-300", NormalizedNumber: "ZZZ300"},
+		},
+	}
+	store := &fakeFilmographyStore{
+		actress:       Actress{ID: 21, NameKanji: strPtr("同名")},
+		anchorNumbers: []string{"AAA001", "BBB002", "CCC003", "DDD004"},
+		refreshCount:  9,
+	}
+	service := NewFilmographyService(provider, store)
+
+	got, err := service.SupplementActressFilmography(context.Background(), 21)
+	if err != nil {
+		t.Fatalf("error: %v", err)
+	}
+	if got.IdentityVerified {
+		t.Fatalf("expected unverified, got %+v", got)
+	}
+	if len(store.storedItems) != 3 {
+		t.Fatalf("unverified items must still be stored for provenance, got %d", len(store.storedItems))
+	}
+	if len(store.resolvedItems) != 0 || got.UnverifiedItems != 3 || got.ResolvedRefreshed != 0 {
+		t.Fatalf("unverified source must not merge; resolved=%d result=%+v", len(store.resolvedItems), got)
 	}
 }
 
