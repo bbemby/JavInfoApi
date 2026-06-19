@@ -141,6 +141,23 @@ type SupplementFilmographyResult struct {
 	UnverifiedItems  int     `json:"unverified_items,omitempty"`
 }
 
+type SupplementSourceCoverage struct {
+	Source string `json:"source"`
+	Count  int    `json:"count"`
+}
+
+// SupplementActressCoverage answers "how much more complete is the merged
+// catalog than AVBase alone?" for one actress, computed on demand.
+type SupplementActressCoverage struct {
+	ActressID        int                        `json:"actress_id"`
+	AnchorSource     string                     `json:"anchor_source"`
+	AnchorCount      int                        `json:"anchor_count"`
+	UnionReported    int                        `json:"union_reported"`
+	CatalogCount     int                        `json:"catalog_count"`
+	NetNewOverAnchor int                        `json:"net_new_over_anchor"`
+	PerSource        []SupplementSourceCoverage `json:"per_source"`
+}
+
 type FilmographyProvider interface {
 	Source() string
 	GetAllTalentFilmography(ctx context.Context, name string) ([]FilmographyItem, error)

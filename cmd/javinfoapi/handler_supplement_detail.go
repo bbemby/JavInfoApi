@@ -124,6 +124,22 @@ func createSupplementFilmographyJob(c *gin.Context) {
 	c.JSON(http.StatusAccepted, gin.H{"jobs": results})
 }
 
+func getSupplementActressCoverage(c *gin.Context) {
+	id, ok := parsePositiveIDParam(c, "id")
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+	defer cancel()
+
+	coverage, err := newSupplementRepository(pool).GetSupplementActressCoverage(ctx, id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, coverage)
+}
+
 func createSupplementMovieDetailJob(c *gin.Context) {
 	source := normalizeSourceName(c.DefaultQuery("source", avbaseSourceName))
 	if !supportsDetailJobSource(source) {

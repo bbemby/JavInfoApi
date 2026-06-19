@@ -59,6 +59,7 @@ func registerSupplementRoutes(r *gin.Engine, cfg Config) {
 	supplementRoutes.POST("/actresses/:id/filmography", supplementActressFilmography)
 	supplementRoutes.POST("/actresses/:id/filmography/jobs", createSupplementFilmographyJob)
 	supplementRoutes.GET("/actresses/:id/status", getSupplementActressStatus)
+	supplementRoutes.GET("/actresses/:id/coverage", getSupplementActressCoverage)
 	supplementRoutes.POST("/actresses/:id/resolved/refresh", refreshSupplementActressResolved)
 	supplementRoutes.POST("/movies/detail", supplementMovieDetail)
 	supplementRoutes.POST("/movies/detail/jobs", createSupplementMovieDetailJob)

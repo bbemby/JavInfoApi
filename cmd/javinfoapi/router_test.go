@@ -34,6 +34,7 @@ func TestNewRouterRegistersExpectedRoutes(t *testing.T) {
 		"POST /api/v1/supplement/actresses/:id/filmography",
 		"POST /api/v1/supplement/actresses/:id/filmography/jobs",
 		"GET /api/v1/supplement/actresses/:id/status",
+		"GET /api/v1/supplement/actresses/:id/coverage",
 		"POST /api/v1/supplement/actresses/:id/resolved/refresh",
 		"POST /api/v1/supplement/movies/detail",
 		"POST /api/v1/supplement/movies/detail/jobs",

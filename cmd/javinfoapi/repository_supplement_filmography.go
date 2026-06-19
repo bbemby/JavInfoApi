@@ -55,6 +55,67 @@ func (r *supplementRepository) GetActressFilmographyNumbers(ctx context.Context,
 	return numbers, rows.Err()
 }
 
+func (r *supplementRepository) GetSupplementActressCoverage(ctx context.Context, actressID int) (SupplementActressCoverage, error) {
+	coverage := SupplementActressCoverage{
+		ActressID:    actressID,
+		AnchorSource: anchorFilmographySource,
+		PerSource:    []SupplementSourceCoverage{},
+	}
+
+	rows, err := r.pool.Query(ctx, `
+		SELECT source, COUNT(DISTINCT normalized_number)
+		FROM source_filmography_items
+		WHERE local_actress_id = $1 AND normalized_number IS NOT NULL AND normalized_number <> ''
+		GROUP BY source
+		ORDER BY source
+	`, actressID)
+	if err != nil {
+		return coverage, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item SupplementSourceCoverage
+		if err := rows.Scan(&item.Source, &item.Count); err != nil {
+			return coverage, err
+		}
+		coverage.PerSource = append(coverage.PerSource, item)
+		if item.Source == anchorFilmographySource {
+			coverage.AnchorCount = item.Count
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return coverage, err
+	}
+
+	if err := r.pool.QueryRow(ctx, `
+		SELECT COUNT(DISTINCT normalized_number)
+		FROM source_filmography_items
+		WHERE local_actress_id = $1 AND normalized_number IS NOT NULL AND normalized_number <> ''
+	`, actressID).Scan(&coverage.UnionReported); err != nil {
+		return coverage, err
+	}
+
+	// CatalogCount is what actually merged into supplement_movies for this
+	// actress (unverified non-anchor sources are deliberately excluded — they
+	// never get resolved into supplement_movies).
+	if err := r.pool.QueryRow(ctx, `
+		SELECT COUNT(DISTINCT sm.canonical_number)
+		FROM supplement_movies sm
+		JOIN supplement_movie_actresses sma ON sma.supplement_movie_id = sm.id
+		WHERE sma.local_actress_id = $1
+		  AND sm.canonical_number IS NOT NULL AND sm.canonical_number <> ''
+		  AND sm.status <> 'manual_ignored'
+	`, actressID).Scan(&coverage.CatalogCount); err != nil {
+		return coverage, err
+	}
+
+	coverage.NetNewOverAnchor = coverage.CatalogCount - coverage.AnchorCount
+	if coverage.NetNewOverAnchor < 0 {
+		coverage.NetNewOverAnchor = 0
+	}
+	return coverage, nil
+}
+
 func (r *supplementRepository) ResolveFilmographyItem(ctx context.Context, item FilmographyItem) (ResolveOutcome, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
