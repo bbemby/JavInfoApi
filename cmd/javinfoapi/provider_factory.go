@@ -101,6 +101,42 @@ func allSearchProviderSources() []string {
 	return sources
 }
 
+// allFilmographyProviderSources returns the 鸡源 that both advertise filmography
+// capability AND have a working implementation (newFilmographyProvider). AVBase
+// is listed first so it seeds the anchor set before other sources merge in.
+func allFilmographyProviderSources() []string {
+	sources := []string{}
+	for _, capability := range providerCapabilityList() {
+		if !capability.SupportsFilmography {
+			continue
+		}
+		if _, ok := newFilmographyProvider(capability.Source); !ok {
+			continue
+		}
+		sources = append(sources, capability.Source)
+	}
+	return sources
+}
+
+// filmographyJobSourcesFor resolves the requested source into the concrete list
+// of 鸡源 to enqueue. "all" (or empty) fans out across every implemented 鸡源;
+// a concrete source enqueues just that one. The second return is false when the
+// requested source is neither "all" nor an implemented 鸡源.
+func filmographyJobSourcesFor(source string) ([]string, bool) {
+	source = strings.TrimSpace(strings.ToLower(source))
+	if source == "" || source == allSourceName {
+		all := allFilmographyProviderSources()
+		return all, len(all) > 0
+	}
+	source = normalizeSourceName(source)
+	for _, candidate := range allFilmographyProviderSources() {
+		if candidate == source {
+			return []string{source}, true
+		}
+	}
+	return nil, false
+}
+
 func newFilmographyProvider(source string) (FilmographyProvider, bool) {
 	switch normalizeSourceName(source) {
 	case avbaseSourceName:

@@ -90,7 +90,7 @@ func retrySupplementJob(c *gin.Context) {
 		return
 	}
 	if !isRetryableSupplementJob(job) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "job is retryable only when it is a failed avbase actress_filmography job or failed supported movie_detail job"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "job is retryable only when it is a failed actress_filmography job for an implemented 鸡源 or a failed supported movie_detail job"})
 		return
 	}
 

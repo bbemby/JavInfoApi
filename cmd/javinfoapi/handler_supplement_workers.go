@@ -22,7 +22,11 @@ func isRetryableSupplementJob(job SupplementJob) bool {
 		return false
 	}
 	if job.JobType == "actress_filmography" {
-		return job.Source == avbaseSourceName && job.LocalActressID != nil
+		if job.LocalActressID == nil {
+			return false
+		}
+		_, ok := newFilmographyProvider(job.Source)
+		return ok
 	}
 	if job.JobType == "movie_detail" {
 		return supportsDetailJobSource(job.Source) && job.SourceMovieID != nil && strings.TrimSpace(*job.SourceMovieID) != ""

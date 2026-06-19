@@ -87,9 +87,9 @@ func createSupplementFilmographyJob(c *gin.Context) {
 		return
 	}
 
-	source := c.DefaultQuery("source", avbaseSourceName)
-	if source != avbaseSourceName {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported supplement source: " + source})
+	sources, ok := filmographyJobSourcesFor(c.DefaultQuery("source", allSourceName))
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported supplement source: " + c.DefaultQuery("source", allSourceName)})
 		return
 	}
 
@@ -97,17 +97,31 @@ func createSupplementFilmographyJob(c *gin.Context) {
 	defer cancel()
 
 	repo := newSupplementRepository(pool)
-	job, existing, err := repo.CreateSupplementJob(ctx, source, "actress_filmography", id)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
+	results := make([]SupplementJobStartResult, 0, len(sources))
+	startWorkers := false
+	for _, source := range sources {
+		job, existing, err := repo.CreateSupplementJob(ctx, source, "actress_filmography", id)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		if shouldStartSupplementJob(job, existing) {
+			startWorkers = true
+		}
+		results = append(results, SupplementJobStartResult{JobID: job.ID, Status: job.Status, Existing: existing, Source: source})
 	}
 
-	if shouldStartSupplementJob(job, existing) {
+	if startWorkers {
 		notifySupplementJobWorkers()
 	}
 
-	c.JSON(http.StatusAccepted, SupplementJobStartResult{JobID: job.ID, Status: job.Status, Existing: existing})
+	// Back-compat: a single-source request keeps the flat shape; multi-source
+	// (source=all) returns the per-source list under "jobs".
+	if len(results) == 1 {
+		c.JSON(http.StatusAccepted, results[0])
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"jobs": results})
 }
 
 func createSupplementMovieDetailJob(c *gin.Context) {

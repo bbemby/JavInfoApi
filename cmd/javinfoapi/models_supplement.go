@@ -212,6 +212,7 @@ type SupplementJobStartResult struct {
 	JobID    int64  `json:"job_id"`
 	Status   string `json:"status"`
 	Existing bool   `json:"existing,omitempty"`
+	Source   string `json:"source,omitempty"`
 }
 
 type SupplementMovieDetailBatchJobResult struct {
