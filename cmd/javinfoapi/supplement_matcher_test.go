@@ -15,6 +15,42 @@ func TestDecideMovieMatchExactSingleAutoMatches(t *testing.T) {
 	}
 }
 
+func TestDecideMovieMatchDropsMetadataOnlyCandidate(t *testing.T) {
+	releaseDate := time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)
+	profile := BuildMovieNumberProfile("BDST-10501", avbaseSourceName)
+	// GAV-321 shares neither canonical number nor alias with BDST-10501; it only
+	// overlaps on release date + actress. It must NOT become a match candidate.
+	decision := DecideMovieMatch(profile, MovieMatchInput{
+		Source:      avbaseSourceName,
+		ReleaseDate: &releaseDate,
+		ActorNames:  []string{"Lily"},
+	}, []r18MovieCandidate{
+		{ContentID: "gav00321", DvdID: "GAV-321", ReleaseDate: &releaseDate, ActressNames: []string{"Lily"}},
+	})
+	if len(decision.Candidates) != 0 {
+		t.Fatalf("candidates = %+v, want none (metadata-only row must be dropped)", decision.Candidates)
+	}
+	if decision.MatchStatus != MatchStatusSupplementOnly {
+		t.Fatalf("status = %s, want supplement_only", decision.MatchStatus)
+	}
+}
+
+func TestDecideMovieMatchKeepsNumberLinkedCandidateAlongsideNoise(t *testing.T) {
+	releaseDate := time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)
+	profile := BuildMovieNumberProfile("BDST-10501", avbaseSourceName)
+	decision := DecideMovieMatch(profile, MovieMatchInput{
+		Source:      avbaseSourceName,
+		ReleaseDate: &releaseDate,
+		ActorNames:  []string{"Lily"},
+	}, []r18MovieCandidate{
+		{ContentID: "gav00321", DvdID: "GAV-321", ReleaseDate: &releaseDate, ActressNames: []string{"Lily"}},
+		{ContentID: "bdst10501", DvdID: "BDST-10501", ReleaseDate: &releaseDate, ActressNames: []string{"Lily"}},
+	})
+	if len(decision.Candidates) != 1 || decision.Candidates[0].ContentID != "bdst10501" {
+		t.Fatalf("candidates = %+v, want only the number-linked bdst10501", decision.Candidates)
+	}
+}
+
 func TestDecideMovieMatchMultipleRowsOfSameWorkAutoMatch(t *testing.T) {
 	// The r18 dump lists one work several times (mono/digital/rental rows
 	// sharing a dvd_id). That tie used to demote the decision to "candidate",

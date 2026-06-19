@@ -77,7 +77,15 @@ func DecideMovieMatch(profile MovieNumberProfile, input MovieMatchInput, r18Cand
 		}
 		seen[candidate.ContentID] = struct{}{}
 		scoredCandidate := ScoreMovieMatchCandidate(profile, input, candidate)
-		if scoredCandidate.Score <= 0 {
+		// Admission gate: a candidate must be linked at the NUMBER level
+		// (canonical / alias / weak alias). A row that only overlaps on metadata
+		// — same release date, same actress, same studio — is not a match
+		// candidate, it is an unrelated work by the same actress on the same day.
+		// Without this gate, garbage like GAV-321 lands in a BDST-10501 work's
+		// candidate list purely on release_date + actress_overlap. Number-linked
+		// candidates are kept even at negative score so family conflicts still
+		// surface as rejected rows for the operator.
+		if !matchCandidateHasNumberLinkage(scoredCandidate) {
 			continue
 		}
 		scored = append(scored, scoredCandidate)
@@ -463,6 +471,14 @@ func addUniqueSecondaryAliasBonus(candidates []MovieMatchCandidate) {
 		Message: "二级证据确认",
 		Score:   20,
 	})
+}
+
+// matchCandidateHasNumberLinkage reports whether the candidate matched the
+// target work at the number level (canonical number, alias, or weak alias).
+// Metadata-only signals (release date, actress, title, maker) never qualify a
+// row as a candidate on their own.
+func matchCandidateHasNumberLinkage(candidate MovieMatchCandidate) bool {
+	return matchCandidateHasAnyEvidence(candidate, "canonical_number", "alias", "weak_alias")
 }
 
 func matchCandidateHasAnyEvidence(candidate MovieMatchCandidate, kinds ...string) bool {
