@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLooksLikeCloudflareChallenge(t *testing.T) {
@@ -57,6 +58,60 @@ func newFlareSolverrStub(t *testing.T, solvedHTML, finalURL string) *httptest.Se
 			http.Error(w, "unexpected cmd", http.StatusBadRequest)
 		}
 	}))
+}
+
+func TestCFSolverReapIfIdleDestroysSession(t *testing.T) {
+	var destroyed bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var req flareSolverrRequest
+		_ = json.Unmarshal(raw, &req)
+		w.Header().Set("Content-Type", "application/json")
+		switch req.Cmd {
+		case "sessions.create":
+			_ = json.NewEncoder(w).Encode(flareSolverrResponse{Status: "ok"})
+		case "request.get":
+			_ = json.NewEncoder(w).Encode(flareSolverrResponse{
+				Status:   "ok",
+				Solution: flareSolverrSolution{URL: "https://example.com/", Status: 200, Response: "<html>ok</html>"},
+			})
+		case "sessions.destroy":
+			destroyed = true
+			_ = json.NewEncoder(w).Encode(flareSolverrResponse{Status: "ok"})
+		default:
+			http.Error(w, "unexpected cmd", http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	restore := setSourceCFSolverURLForTest(server.URL)
+	defer restore()
+
+	// Establish the session.
+	if _, _, err := fetchViaCFSolver(context.Background(), "https://example.com/", ""); err != nil {
+		t.Fatalf("fetchViaCFSolver: %v", err)
+	}
+
+	// Fresh session must not be reaped.
+	cfSolverReapIfIdle(context.Background())
+	if destroyed {
+		t.Fatal("session destroyed while still fresh")
+	}
+
+	// Age it past the TTL: the reaper destroys it and clears the created flag.
+	cfSolverSession.Lock()
+	cfSolverSession.lastUsed = time.Now().Add(-2 * cfSolverIdleTTL)
+	cfSolverSession.Unlock()
+	cfSolverReapIfIdle(context.Background())
+	if !destroyed {
+		t.Fatal("expected sessions.destroy after idle TTL")
+	}
+	cfSolverSession.Lock()
+	created := cfSolverSession.created
+	cfSolverSession.Unlock()
+	if created {
+		t.Fatal("expected session marked not-created after reap")
+	}
 }
 
 func TestCFSolverForwardsSourceProxy(t *testing.T) {

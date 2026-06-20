@@ -62,6 +62,8 @@ func (a *application) initSupplementRuntime(ctx context.Context) error {
 	workerCtx, stopSupplementWorkers := context.WithCancel(context.Background())
 	a.stopSupplementWorkers = stopSupplementWorkers
 	a.supplementWorkers = startSupplementJobWorkers(workerCtx, a.supplementRepo, supplementJobWorkerCount)
+	// Release the FlareSolverr browser (~1GB) once CF scraping goes idle.
+	startCFSolverIdleReaper(workerCtx)
 	return nil
 }
 
