@@ -57,7 +57,8 @@ const cfSolverSessionID = "javinfo-default"
 
 type cfSolverSessionState struct {
 	sync.Mutex
-	created bool
+	created  bool
+	lastUsed time.Time
 }
 
 func (s *cfSolverSessionState) reset() {
@@ -65,6 +66,14 @@ func (s *cfSolverSessionState) reset() {
 	s.created = false
 	s.Unlock()
 }
+
+// cfSolverIdleTTL: after this long without a CF request we destroy the
+// FlareSolverr session, which closes its headless-Chrome browser and releases
+// ~1GB on the host. Scraping is bursty (cron / on-demand), so the browser sits
+// idle most of the time; the next request recreates the session lazily. The TTL
+// is comfortably longer than the gap between pages within one scrape run, so it
+// never reaps mid-run.
+const cfSolverIdleTTL = 5 * time.Minute
 
 var cfSolverSession = &cfSolverSessionState{}
 
@@ -127,6 +136,7 @@ func cfSolverEnsureSession(ctx context.Context, client *http.Client, solverURL s
 	cfSolverSession.Lock()
 	defer cfSolverSession.Unlock()
 	if cfSolverSession.created {
+		cfSolverSession.lastUsed = time.Now()
 		return true
 	}
 	createReq := flareSolverrRequest{
@@ -147,12 +157,52 @@ func cfSolverEnsureSession(ctx context.Context, client *http.Client, solverURL s
 		// "session already exists" means a previous run left it around — reuse it.
 		if strings.Contains(strings.ToLower(resp.Message), "already exists") {
 			cfSolverSession.created = true
+			cfSolverSession.lastUsed = time.Now()
 			return true
 		}
 		return false
 	}
 	cfSolverSession.created = true
+	cfSolverSession.lastUsed = time.Now()
 	return true
+}
+
+// cfSolverReapIfIdle destroys the long-lived FlareSolverr session once it has
+// been idle past cfSolverIdleTTL, freeing the headless browser's memory. Holds
+// the session mutex across the destroy so it serializes with ensureSession (the
+// next request simply recreates the session). Safe to call when no session
+// exists or no solver is configured.
+func cfSolverReapIfIdle(ctx context.Context) {
+	solverURL := getSourceCFSolverURL()
+	cfSolverSession.Lock()
+	defer cfSolverSession.Unlock()
+	if !cfSolverSession.created || time.Since(cfSolverSession.lastUsed) < cfSolverIdleTTL {
+		return
+	}
+	if solverURL != "" {
+		client := &http.Client{Timeout: 30 * time.Second}
+		_, _ = cfSolverPost(ctx, client, solverURL, flareSolverrRequest{
+			Cmd:     "sessions.destroy",
+			Session: cfSolverSessionID,
+		})
+	}
+	cfSolverSession.created = false
+}
+
+// startCFSolverIdleReaper runs cfSolverReapIfIdle on a ticker until ctx is done.
+func startCFSolverIdleReaper(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				cfSolverReapIfIdle(ctx)
+			}
+		}
+	}()
 }
 
 func cfSolverPost(ctx context.Context, client *http.Client, solverURL string, payload flareSolverrRequest) (flareSolverrResponse, error) {
