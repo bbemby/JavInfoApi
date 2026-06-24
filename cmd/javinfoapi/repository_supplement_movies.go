@@ -36,30 +36,30 @@ func (r *supplementRepository) ListSupplementMovies(ctx context.Context, q Suppl
 	}
 	if q.MissingCover != nil {
 		if *q.MissingCover {
-			whereClause += " AND sm.cover_url IS NULL AND NOT EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name IN ('cover_url','cover_thumb_url') AND f.field_value <> '')"
+			whereClause += " AND sm.cover_url IS NULL AND NOT EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name IN ('cover_url','cover_thumb_url') AND f.field_value <> '') AND NOT " + catalogHasCoverSQL
 		} else {
-			whereClause += " AND (sm.cover_url IS NOT NULL OR EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name IN ('cover_url','cover_thumb_url') AND f.field_value <> ''))"
+			whereClause += " AND (sm.cover_url IS NOT NULL OR EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name IN ('cover_url','cover_thumb_url') AND f.field_value <> '') OR " + catalogHasCoverSQL + ")"
 		}
 	}
 	if q.MissingRuntime != nil {
 		if *q.MissingRuntime {
-			whereClause += " AND NOT EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'runtime_mins' AND f.field_value <> '')"
+			whereClause += " AND NOT EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'runtime_mins' AND f.field_value <> '') AND NOT " + catalogHasRuntimeSQL
 		} else {
-			whereClause += " AND EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'runtime_mins' AND f.field_value <> '')"
+			whereClause += " AND (EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'runtime_mins' AND f.field_value <> '') OR " + catalogHasRuntimeSQL + ")"
 		}
 	}
 	if q.MissingMaker != nil {
 		if *q.MissingMaker {
-			whereClause += " AND NOT EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'maker_name' AND f.field_value <> '')"
+			whereClause += " AND NOT EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'maker_name' AND f.field_value <> '') AND NOT " + catalogHasMakerSQL
 		} else {
-			whereClause += " AND EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'maker_name' AND f.field_value <> '')"
+			whereClause += " AND (EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'maker_name' AND f.field_value <> '') OR " + catalogHasMakerSQL + ")"
 		}
 	}
 	if q.MissingCategories != nil {
 		if *q.MissingCategories {
-			whereClause += " AND NOT EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'category_names' AND f.field_value <> '')"
+			whereClause += " AND NOT EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'category_names' AND f.field_value <> '') AND NOT " + catalogHasCategoriesSQL
 		} else {
-			whereClause += " AND EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'category_names' AND f.field_value <> '')"
+			whereClause += " AND (EXISTS (SELECT 1 FROM supplement_movie_field_values f WHERE f.supplement_movie_id = sm.id AND f.field_name = 'category_names' AND f.field_value <> '') OR " + catalogHasCategoriesSQL + ")"
 		}
 	}
 	if q.MaxCompleteness >= 0 {
@@ -129,7 +129,20 @@ func (r *supplementRepository) ListSupplementMovies(ctx context.Context, q Suppl
 		}
 		movies = append(movies, movie)
 	}
-	return movies, totalCount, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	rows.Close()
+
+	// Overlay the local catalog (GAV info) onto matched movies: a field the
+	// catalog already has is reported as present, not as a gap. This is the
+	// supplement view's "补全=只补我们没有的" contract — without it a fully
+	// matched movie shows everything missing just because no 蛋源 job has
+	// copied the data into the supplement scratch store.
+	if err := applyJavInfoCatalogToSummaries(ctx, movies); err != nil {
+		return nil, 0, err
+	}
+	return movies, totalCount, nil
 }
 
 func (r *supplementRepository) ManualMatchSupplementMovie(ctx context.Context, supplementID int64, contentID string, reason string) error {
@@ -428,6 +441,13 @@ func (r *supplementRepository) GetSupplementMovieSources(ctx context.Context, su
 		return result, err
 	}
 	result.ManualActions = manualActions
+
+	// Surface the matched local catalog as authoritative source "javinfo" so the
+	// drawer shows the real field values (来源=JavInfo) instead of reporting
+	// gaps for data we already own.
+	if err := applyJavInfoToSources(ctx, &result); err != nil {
+		return result, err
+	}
 
 	return result, nil
 }
