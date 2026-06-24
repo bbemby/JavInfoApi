@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -197,7 +198,13 @@ func resumeSupplementSource(c *gin.Context) {
 func checkSupplementSource(c *gin.Context) {
 	source := normalizeSourceName(c.Param("source"))
 	registry := DefaultSourceRegistry()
-	if _, ok := registry.Get(source); !ok || isAllSource(source) {
+	// "all" fans out a bounded-concurrency probe across every known source — the
+	// 全局检查 button. Same per-source semantics (recover/degrade), one request.
+	if isAllSource(source) {
+		checkAllSupplementSources(c, registry)
+		return
+	}
+	if _, ok := registry.Get(source); !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported supplement source: " + source})
 		return
 	}
@@ -234,6 +241,81 @@ func checkSupplementSource(c *gin.Context) {
 		result["error_type"] = classifySupplementSourceError(probeErr)
 	}
 	c.JSON(http.StatusOK, result)
+}
+
+// checkAllSupplementSourcesConcurrency bounds how many live probes run at once.
+// Kept modest so the 1c2g box + the single FlareSolverr browser don't thrash
+// when a handful of the probed sources need a Cloudflare solve.
+const checkAllSupplementSourcesConcurrency = 5
+
+// checkAllSupplementSources probes every known source with bounded concurrency,
+// folding each result into source health exactly like the per-source check, and
+// returns an aggregate. Backs the 全局检查 button (POST .../sources/all/check).
+func checkAllSupplementSources(c *gin.Context, registry SourceRegistry) {
+	sources := allKnownSupplementSources()
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Minute)
+	defer cancel()
+
+	type sourceProbe struct {
+		Source     string `json:"source"`
+		Status     string `json:"status"`
+		Reachable  bool   `json:"reachable"`
+		DurationMS int64  `json:"duration_ms"`
+		ErrorType  string `json:"error_type,omitempty"`
+		Error      string `json:"error,omitempty"`
+	}
+
+	results := make([]sourceProbe, len(sources))
+	sem := make(chan struct{}, checkAllSupplementSourcesConcurrency)
+	var wg sync.WaitGroup
+	for i, source := range sources {
+		wg.Add(1)
+		go func(i int, source string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			probeCtx, probeCancel := context.WithTimeout(ctx, 45*time.Second)
+			defer probeCancel()
+
+			start := time.Now()
+			reachable, probeErr := probeSupplementSource(probeCtx, source)
+			durationMS := time.Since(start).Milliseconds()
+			if reachable {
+				supplementSourceHealth.RecordSuccess(source)
+			} else {
+				supplementSourceHealth.RecordFailure(source, probeErr)
+			}
+			res := sourceProbe{Source: source, Reachable: reachable, DurationMS: durationMS}
+			if probeErr != nil {
+				res.Error = probeErr.Error()
+				res.ErrorType = classifySupplementSourceError(probeErr)
+			}
+			results[i] = res
+		}(i, source)
+	}
+	wg.Wait()
+
+	statusBySource := make(map[string]string)
+	for _, s := range supplementSourceHealth.Statuses(registry) {
+		statusBySource[s.Source] = s.RuntimeStatus
+	}
+	reachableCount := 0
+	for i := range results {
+		results[i].Status = statusBySource[results[i].Source]
+		if results[i].Reachable {
+			reachableCount++
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"source":      allSourceName,
+		"checked":     len(results),
+		"reachable":   reachableCount,
+		"unreachable": len(results) - reachableCount,
+		"results":     results,
+	})
 }
 
 // probeSupplementSource issues one lightweight, representative request against a

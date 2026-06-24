@@ -15,9 +15,10 @@
   - [视频相关](#视频相关)
   - [演员相关](#演员相关)
   - [辅助数据](#辅助数据)
-    - [导演列表](#14-导演列表)
-    - [男演员列表](#15-男演员列表)
-    - [作者列表](#16-作者列表)
+    - [导演列表](#15-导演列表)
+    - [男演员列表](#16-男演员列表)
+    - [作者列表](#17-作者列表)
+  - [影库目录](#影库目录)
   - [系统](#系统)
 - [调用流程](#调用流程)
 - [响应示例](#响应示例)
@@ -1102,6 +1103,40 @@ curl "http://localhost:18080/api/v1/actresses/12345/videos?category_name=Amateur
 }
 ```
 
+##### 9.15.1 即时探活补全来源（单个 / 全局）
+
+**接口**: `POST /api/v1/supplement/sources/{source}/check`
+
+**描述**: 对来源发一次代表性请求（含 Cloudflare 过盾）即时探活，并把结果折叠进来源健康——可达则恢复（清除连续失败与冷却），真实故障则降级。会忽略当前冷却，因此暂停中的来源也能用它「复检并恢复」。
+
+`{source}` 传具体来源名只检查那一个；传 `all` 则以受限并发（5 路）一次性探活全部来源（全局检查按钮），每个来源单独探活超时 45s、整体上限 4 分钟。
+
+**响应示例（单个）**:
+
+```json
+{
+  "source": "javbus",
+  "status": "healthy",
+  "reachable": true,
+  "duration_ms": 1820
+}
+```
+
+**响应示例（`all` 全局）**:
+
+```json
+{
+  "source": "all",
+  "checked": 31,
+  "reachable": 28,
+  "unreachable": 3,
+  "results": [
+    { "source": "avbase", "status": "healthy", "reachable": true, "duration_ms": 1610 },
+    { "source": "mgstage", "status": "degraded", "reachable": false, "duration_ms": 4200, "error_type": "http_status", "error": "..." }
+  ]
+}
+```
+
 ##### 9.16 补全来源预算状态
 
 **接口**: `GET /api/v1/supplement/sources/budgets`
@@ -1324,6 +1359,26 @@ curl "http://localhost:18080/api/v1/actresses/12345/videos?category_name=Amateur
   "existing": 2,
   "skipped": 0,
   "job_ids": [101, 102, 103]
+}
+```
+
+##### 9.20a 创建 gfriends 头像同步任务
+
+**接口**: `POST /api/v1/supplement/avatars/gfriends/jobs`
+
+**描述**: 创建后台作业：从 gfriends 源同步演员头像 override（apply + replace_existing），随后校验并写入演员头像健康状态。同一类型已有 queued/running 任务时返回 `existing=true` 的已有任务。
+
+**参数**: 无
+
+**响应状态**: `202 Accepted`
+
+**响应示例**:
+
+```json
+{
+  "job_id": 2048,
+  "status": "queued",
+  "existing": false
 }
 ```
 
@@ -1615,11 +1670,76 @@ curl "http://localhost:18080/api/v1/categories/stats"
 
 ---
 
+### 影库目录
+
+> 把 r18.dev 正片（`derived_video`）与未匹配的补全私拍片（`supplement_movies`）合并成一个统一可浏览目录。正片自动排除写真（`service_code = 'ebook'`），补全片排除已匹配 / 手动忽略的条目；补全片 `content_id` 以 `supp:` 前缀标识，每条返回带 `data_origin`（`r18` 或 `supplement`）。
+
+---
+
+#### 19. 影库目录列表
+
+**接口**: `GET /api/v1/catalog/videos`
+
+**描述**: 获取统一影库目录的分页列表（r18 正片 + 私拍补全片）
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| page | int | 否 | 页码 | `page=2` |
+| page_size | int | 否 | 每页数量（默认 20，最大 100） | `page_size=50` |
+| include_total | bool | 否 | 是否返回总数；设为 `0` 跳过 COUNT，`total_count`/`total_pages` 返回 `-1` | `include_total=0` |
+| q | string | 否 | 关键词，模糊匹配 content_id / dvd_id / title_en / title_ja | `q=SSIS` |
+| sort_by | string | 否 | 排序字段，可逗号分隔多字段，每段 `field` 或 `field:asc\|desc` | `sort_by=release_date:desc` |
+| random_seed | string | 否 | 配合 `sort_by=random`，相同 seed 得到稳定随机顺序 | `random_seed=seed-2026` |
+
+**说明**:
+- 默认排序为 `release_date DESC NULLS LAST, content_id DESC`
+- `sort_by` 可选字段：`release_date`、`dvd_id`、`title_en`、`title_ja`、`runtime_mins`、`score`、`title`（标题回退 title_ja→title_en→dvd_id→content_id）、`content_id`、`random`；方向缺省 `asc`，非法字段或方向返回 400
+- 返回项为 Video 结构，额外带 `data_origin`：`r18`（正片）或 `supplement`（私拍补全片）
+- 补全片 `content_id` 形如 `supp:123`，`dvd_id` 由 canonical_number 规整（如 `FC2PPV123` → `FC2-PPV-123`）
+- 列表为轻量 enrich，不含完整关联数据（演员、厂商等），需要详情请调用「影库目录详情」
+
+**示例**:
+```bash
+curl "http://localhost:18080/api/v1/catalog/videos?page=1&page_size=20&sort_by=release_date:desc"
+curl "http://localhost:18080/api/v1/catalog/videos?sort_by=random&random_seed=seed-2026&include_total=0"
+curl "http://localhost:18080/api/v1/catalog/videos?q=SSIS"
+```
+
+---
+
+#### 20. 影库目录详情
+
+**接口**: `GET /api/v1/catalog/videos/:catalog_id`
+
+**描述**: 按 content_id 获取统一目录中单条作品的完整信息
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| catalog_id | string | 是 | 目录条目 content_id（路径参数）；私拍片用 `supp:<id>` | `100tv00031` / `supp:123` |
+
+**说明**:
+- `catalog_id` 不能为空，否则返回 400；不存在返回 404
+- 正片（`data_origin=r18`）返回完整关联数据（演员、厂商、品牌、系列、题材）并按字段补全 summary/score 等
+- 私拍补全片（`data_origin=supplement`）从补全字段层解析出演员与题材（题材 ID 为负数占位），并填充 cover/sample/score 等
+- 返回结构同视频详情，额外带 `data_origin`
+
+**示例**:
+```bash
+curl "http://localhost:18080/api/v1/catalog/videos/100tv00031"
+curl "http://localhost:18080/api/v1/catalog/videos/supp:123"
+```
+
+---
+
 ### 系统
 
 ---
 
-#### 19. 统计数据
+#### 21. 统计数据
 
 **接口**: `GET /api/v1/stats`
 
@@ -1645,7 +1765,7 @@ curl "http://localhost:18080/api/v1/stats"
 
 ---
 
-#### 20. API 状态
+#### 22. API 状态
 
 **接口**: `GET /api/v1/status`
 
@@ -1702,7 +1822,7 @@ curl "http://localhost:18080/api/v1/status"
 
 ---
 
-#### 21. 健康检查
+#### 23. 健康检查
 
 **接口**: `GET /health`
 
@@ -1724,7 +1844,7 @@ curl "http://localhost:18080/health"
 
 ---
 
-#### 22. Prometheus 指标
+#### 24. Prometheus 指标
 
 **接口**: `GET /metrics`
 
@@ -1758,7 +1878,7 @@ javinfoapi_db_pool_total_conns 5
 
 ---
 
-#### 23. pprof 诊断
+#### 25. pprof 诊断
 
 **接口**: `GET /debug/pprof/`
 

@@ -167,9 +167,9 @@ func (s *MovieDetailAllService) EnrichMovie(ctx context.Context, sourceMovieID s
 			continue
 		}
 		if taskResult.result == nil {
-			err := fmt.Errorf("empty detail result")
-			supplementSourceHealth.RecordFailure(taskResult.source, err)
-			errorsBySource[taskResult.source] = err.Error()
+			// A nil detail with no error is a content miss (the source answered but
+			// carries no match for this number), not an outage — don't degrade health.
+			errorsBySource[taskResult.source] = "empty detail result"
 			summary.ProviderStatus[taskResult.source] = "failed"
 			continue
 		}

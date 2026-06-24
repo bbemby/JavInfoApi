@@ -196,7 +196,11 @@ func runSupplementFilmographyJob(parentCtx context.Context, jobID int64, actress
 			_ = deferInterruptedSupplementJob(repo, jobID)
 			return
 		}
-		supplementSourceHealth.RecordFailure(source, err)
+		// Only a real outage degrades the source; a "no actress / no works" miss
+		// must not ban a library that simply lacks this actress.
+		if shouldRecordSupplementSourceFailure(err) {
+			supplementSourceHealth.RecordFailure(source, err)
+		}
 		_ = markSupplementJobFailed(repo, jobID, err)
 		return
 	}
