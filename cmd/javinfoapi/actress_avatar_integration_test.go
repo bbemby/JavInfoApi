@@ -183,6 +183,11 @@ func seedActressAvatarHealthTestData(t *testing.T, ctx context.Context) {
 		VALUES
 			(900011, 'valid.jpg', 'https://cdn.example/valid.jpg', 'valid', 200, 'image/jpeg', 123),
 			(900012, 'invalid.jpg', 'https://cdn.example/invalid.jpg', 'invalid', 404, 'text/html', 9);
+		-- has_valid_avatar=1 doubles as the discovery filter, which (since
+		-- migration 011) also hides actresses with <= 1 movie. Give all three
+		-- >1 movie so avatar health is the only differentiator this test exercises.
+		INSERT INTO derived_actress_video_counts (actress_id, movie_count)
+		VALUES (900011, 2), (900012, 2), (900013, 2);
 	`); err != nil {
 		t.Fatalf("seed actress avatar health test data: %v", err)
 	}
