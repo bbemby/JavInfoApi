@@ -302,6 +302,8 @@ type SupplementMovieSummary struct {
 	CoverThumbURL *string `json:"cover_thumb_url,omitempty"`
 	RuntimeMins   *string `json:"runtime_mins,omitempty"`
 	MakerName     *string `json:"maker_name,omitempty"`
+	LabelName     *string `json:"label_name,omitempty"`
+	SeriesName    *string `json:"series_name,omitempty"`
 	CategoryNames *string `json:"category_names,omitempty"`
 }
 
