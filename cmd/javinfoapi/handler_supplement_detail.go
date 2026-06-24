@@ -30,7 +30,11 @@ func supplementActressFilmography(c *gin.Context) {
 	service := NewFilmographyService(NewAVBaseClient(), newSupplementRepository(pool))
 	result, err := service.SupplementActressFilmography(ctx, id)
 	if err != nil {
-		supplementSourceHealth.RecordFailure(source, err)
+		// Only a real outage degrades the source; a "no actress / no works" miss
+		// must not ban a library that simply lacks this actress.
+		if shouldRecordSupplementSourceFailure(err) {
+			supplementSourceHealth.RecordFailure(source, err)
+		}
 		writeSupplementError(c, err)
 		return
 	}

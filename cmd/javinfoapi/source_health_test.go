@@ -58,6 +58,36 @@ func TestClassifySupplementSourceError(t *testing.T) {
 	}
 }
 
+func TestShouldRecordSupplementSourceFailureOnlyOnOutage(t *testing.T) {
+	// 只有「不能导通」的来源故障才计入连续失败 → 触发降级/冷却。内容缺失(片库没这部片 /
+	// 没这个演员)、解析漂移、未分类错误、取消都不该把健康来源 ban 掉。
+	outage := []error{
+		context.DeadlineExceeded,                                  // timeout
+		errors.New("Cloudflare challenge"),                        // cloudflare
+		errors.New(`Get "https://x/": Service Unavailable`),       // http_status
+		errors.New("dial tcp 1.2.3.4:443: connection refused"),    // network
+		errors.New("age verification required"),                   // age_verification
+	}
+	for _, err := range outage {
+		if !shouldRecordSupplementSourceFailure(err) {
+			t.Fatalf("outage %q should degrade source health", err)
+		}
+	}
+
+	nonOutage := []error{
+		errors.New("no high-confidence javbus candidate"), // no_candidate
+		errors.New("javbus actress not found"),            // no_candidate
+		errors.New("empty detail result"),                 // unknown — content miss
+		errors.New("unexpected selector parse failure"),   // parser_mismatch
+		context.Canceled,                                  // canceled
+	}
+	for _, err := range nonOutage {
+		if shouldRecordSupplementSourceFailure(err) {
+			t.Fatalf("non-outage %q must NOT degrade source health", err)
+		}
+	}
+}
+
 func TestSupplementJobRetryClassification(t *testing.T) {
 	retryable := []error{
 		context.DeadlineExceeded,

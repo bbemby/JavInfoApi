@@ -347,18 +347,29 @@ func isCoolingDownSourceError(err error) bool {
 	return errors.As(err, &httpErr) && httpErr.status == http.StatusTooManyRequests
 }
 
+// isSupplementSourceOutageError reports whether err means the source itself is
+// unreachable / won't let us through: network, timeout, Cloudflare challenge,
+// 5xx·429, or an age-gate block. ONLY these degrade source health.
+//
+// Everything else must NOT trip the cooldown circuit breaker — most importantly a
+// content miss ("no candidate" / "not found": the site is up and answered, it just
+// doesn't carry this particular title or actress), but also a parser quirk or an
+// unclassified error. 片库没片子不是来源故障——只有「不能导通」的来源才该被降级/隔离,
+// 否则几部冷门片或某站没有的演员就会把健康的来源拖进永久降级。
+func isSupplementSourceOutageError(err error) bool {
+	switch classifySupplementSourceError(err) {
+	case "network", "timeout", "cloudflare", "http_status", "age_verification":
+		return true
+	default:
+		return false
+	}
+}
+
 func shouldRecordSupplementSourceFailure(err error) bool {
 	if err == nil || isCoolingDownSourceError(err) || isSourceBudgetWaitError(err) || isContextCancellationError(err) {
 		return false
 	}
-	// A per-movie miss ("no high-confidence candidate" / "not found") only means
-	// the source does not carry this particular title. It is not a source outage,
-	// so it must not count toward the cooldown circuit breaker — otherwise a few
-	// obscure movies drag healthy sources into a permanent degraded/cooling state.
-	if classifySupplementSourceError(err) == "no_candidate" {
-		return false
-	}
-	return true
+	return isSupplementSourceOutageError(err)
 }
 
 func isRetryableSupplementJobError(err error) bool {

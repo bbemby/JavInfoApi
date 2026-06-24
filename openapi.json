@@ -453,6 +453,139 @@
         }
       }
     },
+    "/api/v1/catalog/videos": {
+      "get": {
+        "summary": "影库目录列表",
+        "description": "统一影库目录分页列表：合并 r18 正片（derived_video，自动排除 service_code=ebook 写真）与未匹配的补全私拍片（supplement_movies，排除已匹配/手动忽略）。补全片 content_id 以 supp: 前缀标识，每条带 data_origin=r18|supplement。列表为轻量结构，不含完整关联数据，需要详情请调用目录详情接口。",
+        "operationId": "listCatalogVideos",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "include_total",
+            "in": "query",
+            "description": "是否返回 total_count/total_pages。设为 0/false 跳过 COUNT(*)，此时 total_count 和 total_pages 返回 -1。",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "关键词，模糊匹配 content_id / dvd_id / title_en / title_ja。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "description": "排序字段，可逗号分隔多字段，每段为 field 或 field:asc|desc（方向缺省 asc）。可选 field：release_date、dvd_id、title_en、title_ja、runtime_mins、score、title（标题回退 title_ja→title_en→dvd_id→content_id）、content_id、random。缺省排序为 release_date DESC NULLS LAST, content_id DESC。非法字段或方向返回 400。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "random_seed",
+            "in": "query",
+            "description": "配合 sort_by=random 使用，相同 seed 产生稳定的随机顺序。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "排序参数非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/videos/{catalog_id}": {
+      "get": {
+        "summary": "影库目录详情",
+        "description": "按 content_id 获取统一目录中单条作品的完整信息。正片（data_origin=r18）返回完整关联数据（演员、厂商、品牌、系列、题材）与补全增强字段；补全私拍片（data_origin=supplement，content_id 形如 supp:123）从补全字段层解析演员与题材（题材 ID 为负数占位）并填充 cover/sample/score。",
+        "operationId": "getCatalogVideo",
+        "parameters": [
+          {
+            "name": "catalog_id",
+            "in": "path",
+            "required": true,
+            "description": "目录条目 content_id；补全私拍片用 supp:<id>。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "catalog_id 为空",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "目录条目不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/videos/batch": {
       "post": {
         "summary": "批量获取视频详情",
@@ -1543,6 +1676,40 @@
           },
           "400": {
             "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SupplementAdminToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/supplement/avatars/gfriends/jobs": {
+      "post": {
+        "summary": "创建 gfriends 头像同步任务",
+        "description": "创建后台作业：从 gfriends 源同步演员头像 override（apply + replace_existing），随后校验并写入演员头像健康状态。已有 queued/running 同类任务时返回 existing=true 的已有任务。",
+        "operationId": "createGfriendsAvatarSyncJob",
+        "responses": {
+          "202": {
+            "description": "任务已创建（或返回已存在的进行中任务）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementJobStartResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "创建任务失败",
             "content": {
               "application/json": {
                 "schema": {
