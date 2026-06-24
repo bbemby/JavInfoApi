@@ -60,7 +60,7 @@ require (
 	github.com/projectdiscovery/useragent v0.0.107 // indirect
 	github.com/projectdiscovery/utils v0.9.0 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
-	github.com/quic-go/quic-go v0.59.0 // indirect
+	github.com/quic-go/quic-go v0.59.1 // indirect
 	github.com/robertkrimen/otto v0.5.1 // indirect
 	github.com/saintfish/chardet v0.0.0-20230101081208-5e3ef4b5456d // indirect
 	github.com/temoto/robotstxt v1.1.2 // indirect
