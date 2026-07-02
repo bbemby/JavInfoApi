@@ -21,6 +21,13 @@ const (
 	avbasePageSize            = 30
 	avbaseMaxFilmographyItems = 3000
 	avbaseMaxResponseBytes    = 10 << 20
+
+	// Pages 2..N of a talent filmography are independent GETs. Fetch a bounded
+	// number concurrently instead of strictly serially — a ~100-page talent was
+	// minutes of back-to-back round-trips. Each page also gets a few attempts so
+	// one transient blip does not force the whole multi-page fetch to restart.
+	avbaseFilmographyPageConcurrency = 5
+	avbaseFilmographyPageAttempts    = 3
 )
 
 var nextDataScriptRE = regexp.MustCompile(`(?s)<script[^>]+id=["']__NEXT_DATA__["'][^>]*>(.*?)</script>`)
@@ -50,23 +57,87 @@ func NewAVBaseClientWithBaseURL(baseURL string) *AVBaseClient {
 func (c *AVBaseClient) Source() string { return avbaseSourceName }
 
 func (c *AVBaseClient) GetAllTalentFilmography(ctx context.Context, name string) ([]FilmographyItem, error) {
-	first, err := c.getTalentFilmographyPage(ctx, name, 1)
+	first, err := c.fetchTalentFilmographyPage(ctx, name, 1)
 	if err != nil {
 		return nil, err
 	}
-	items := c.convertTalentResponse(first)
 	if first.PageProps.Total > avbaseMaxFilmographyItems {
 		return nil, fmt.Errorf("avbase filmography too large: %d", first.PageProps.Total)
 	}
+	items := c.convertTalentResponse(first)
 	totalPages := (first.PageProps.Total + avbasePageSize - 1) / avbasePageSize
+	if totalPages <= 1 {
+		return items, nil
+	}
+
+	// Fetch pages 2..N with bounded concurrency; each goroutine writes its own
+	// slice slot (distinct index -> no shared-state race), then we reassemble in
+	// page order so the merged filmography stays deterministic. The first page
+	// error cancels the rest and fails the fetch, preserving the previous
+	// all-or-nothing correctness (never a silently truncated filmography).
+	pages := make([][]FilmographyItem, totalPages+1)
+	sem := make(chan struct{}, avbaseFilmographyPageConcurrency)
+	fetchCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var firstErr error
 	for page := 2; page <= totalPages; page++ {
-		resp, err := c.getTalentFilmographyPage(ctx, name, page)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, c.convertTalentResponse(resp)...)
+		wg.Add(1)
+		go func(page int) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-fetchCtx.Done():
+				return
+			}
+			resp, err := c.fetchTalentFilmographyPage(fetchCtx, name, page)
+			if err != nil {
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = fmt.Errorf("avbase filmography page %d: %w", page, err)
+					cancel()
+				}
+				mu.Unlock()
+				return
+			}
+			pages[page] = c.convertTalentResponse(resp)
+		}(page)
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	for page := 2; page <= totalPages; page++ {
+		items = append(items, pages[page]...)
 	}
 	return items, nil
+}
+
+// fetchTalentFilmographyPage fetches one filmography page, retrying a bounded
+// number of times on transient failures so a single flaky page does not discard
+// the whole multi-page fetch. Context cancellation stops retries immediately.
+func (c *AVBaseClient) fetchTalentFilmographyPage(ctx context.Context, name string, page int) (*avbaseTalentResponse, error) {
+	var lastErr error
+	for attempt := 1; attempt <= avbaseFilmographyPageAttempts; attempt++ {
+		resp, err := c.getTalentFilmographyPage(ctx, name, page)
+		if err == nil {
+			return resp, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if attempt < avbaseFilmographyPageAttempts {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Duration(attempt) * 300 * time.Millisecond):
+			}
+		}
+	}
+	return nil, lastErr
 }
 
 func (c *AVBaseClient) getBuildID(ctx context.Context) (string, error) {

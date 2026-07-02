@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -50,6 +53,83 @@ func TestAVBaseGetAllTalentFilmography(t *testing.T) {
 	}
 	if items[1].SourceMovieID != "s1:SSIS-123" || items[1].NormalizedNumber != "SSIS123" {
 		t.Fatalf("unexpected second item: %+v", items[1])
+	}
+}
+
+func TestAVBaseGetAllTalentFilmographyConcurrentPagesPreserveOrder(t *testing.T) {
+	// total=150 over pageSize=30 => 5 pages. Page p returns one work CODE-00p so
+	// the assembled order must be CODE-001..CODE-005 regardless of fetch timing.
+	pageRE := regexp.MustCompile(`page=(\d+)`)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<script id="__NEXT_DATA__" type="application/json">{"buildId":"build123"}</script>`))
+		case strings.HasPrefix(r.URL.Path, "/_next/data/build123/talents/"):
+			page := 1
+			if m := pageRE.FindStringSubmatch(r.URL.RawQuery); m != nil {
+				page, _ = strconv.Atoi(m[1])
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(fmt.Sprintf(`{"pageProps":{"talent":{"id":1,"name":"n"},"works":[{"id":%d,"prefix":"p","work_id":"CODE-00%d","title":"t%d","min_date":"2024-01-0%d","actors":[]}],"total":150,"page":%d}}`, page, page, page, page, page)))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client := NewAVBaseClientWithBaseURL(server.URL + "/")
+	items, err := client.GetAllTalentFilmography(context.Background(), "n")
+	if err != nil {
+		t.Fatalf("GetAllTalentFilmography returned error: %v", err)
+	}
+	if len(items) != 5 {
+		t.Fatalf("len(items) = %d, want 5", len(items))
+	}
+	for i, item := range items {
+		want := fmt.Sprintf("CODE-00%d", i+1)
+		if item.RawNumber != want {
+			t.Fatalf("items[%d].RawNumber = %q, want %q (page order not preserved)", i, item.RawNumber, want)
+		}
+	}
+}
+
+func TestAVBaseGetAllTalentFilmographyRetriesTransientPageFailure(t *testing.T) {
+	// total=60 => 2 pages. Page 2 fails once (500) then succeeds; the bounded
+	// per-page retry must recover instead of failing the whole filmography.
+	var page2Hits int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		isPage2 := strings.Contains(r.URL.RawQuery, "page=2")
+		switch {
+		case r.URL.Path == "/":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<script id="__NEXT_DATA__" type="application/json">{"buildId":"build123"}</script>`))
+		case strings.HasPrefix(r.URL.Path, "/_next/data/build123/talents/") && isPage2:
+			if atomic.AddInt32(&page2Hits, 1) == 1 {
+				http.Error(w, "boom", http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"pageProps":{"talent":{"id":1,"name":"n"},"works":[{"id":2,"prefix":"p","work_id":"CODE-002","title":"t2","min_date":"2024-02-02","actors":[]}],"total":60,"page":2}}`))
+		case strings.HasPrefix(r.URL.Path, "/_next/data/build123/talents/"):
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"pageProps":{"talent":{"id":1,"name":"n"},"works":[{"id":1,"prefix":"p","work_id":"CODE-001","title":"t1","min_date":"2024-01-01","actors":[]}],"total":60,"page":1}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client := NewAVBaseClientWithBaseURL(server.URL + "/")
+	items, err := client.GetAllTalentFilmography(context.Background(), "n")
+	if err != nil {
+		t.Fatalf("GetAllTalentFilmography returned error: %v", err)
+	}
+	if len(items) != 2 || items[1].RawNumber != "CODE-002" {
+		t.Fatalf("expected page 2 to recover via retry, got %+v", items)
+	}
+	if got := atomic.LoadInt32(&page2Hits); got != 2 {
+		t.Fatalf("page 2 hit %d times, want 2 (fail once + retry succeed)", got)
 	}
 }
 
