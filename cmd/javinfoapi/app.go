@@ -61,6 +61,15 @@ func (a *application) initSupplementRuntime(ctx context.Context) error {
 	}
 	workerCtx, stopSupplementWorkers := context.WithCancel(context.Background())
 	a.stopSupplementWorkers = stopSupplementWorkers
+	// The 番号-match indexes live on the large, import-replaced derived_video
+	// catalog, so ensure them on every boot (survives full imports that skip the
+	// migration runner). Background: a fresh import's first build scans ~1.9M
+	// rows and must not block startup.
+	go func() {
+		if err := a.supplementRepo.EnsureCatalogMatchIndexes(workerCtx); err != nil {
+			log.Printf("Failed to ensure catalog match indexes: %v", err)
+		}
+	}()
 	a.supplementWorkers = startSupplementJobWorkers(workerCtx, a.supplementRepo, supplementJobWorkerCount)
 	// Release the FlareSolverr browser (~1GB) once CF scraping goes idle.
 	startCFSolverIdleReaper(workerCtx)
