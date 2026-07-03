@@ -222,6 +222,35 @@ func TestDocsSQLIncludesDVDIDTrigramIndexMigration(t *testing.T) {
 	}
 }
 
+func TestDocsSQLIncludesSupplementMatchFunctionalIndexes(t *testing.T) {
+	migrations, err := loadMigrationFiles("../../docs/sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, migration := range migrations {
+		if migration.Name == "012_supplement_match_functional_indexes.sql" {
+			found = true
+			for _, want := range []string{
+				"idx_derived_video_dvd_norm",
+				"idx_derived_video_content_id_upper",
+				// Must match the exact expressions in findR18MatchCandidates,
+				// else the planner ignores the index and seq-scans derived_video.
+				"regexp_replace(upper(COALESCE(dvd_id, '')), '[-_[:space:]]', '', 'g')",
+				"upper(content_id)",
+				"ANALYZE derived_video",
+			} {
+				if !strings.Contains(migration.SQL, want) {
+					t.Fatalf("migration SQL missing %q: %s", want, migration.SQL)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatal("012_supplement_match_functional_indexes.sql was not loaded")
+	}
+}
+
 func TestPrintMigrationDryRunIncludesChecksums(t *testing.T) {
 	var out bytes.Buffer
 	files := []migrationFile{{Name: "001_first.sql", Checksum: "abc123"}}
