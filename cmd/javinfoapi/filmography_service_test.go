@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 )
 
@@ -21,12 +23,14 @@ func (p *fakeFilmographyProvider) GetAllTalentFilmography(ctx context.Context, n
 }
 
 type fakeFilmographyStore struct {
+	mu            sync.Mutex // resolve loop is concurrent; guard the fake's mutable state
 	actress       Actress
 	actressErr    error
 	inserted      []bool
 	outcomes      []ResolveOutcome
 	refreshCount  int
 	refreshErr    error
+	resolveErr    error
 	storedItems   []FilmographyItem
 	resolvedItems []FilmographyItem
 	anchorNumbers []string
@@ -41,6 +45,8 @@ func (s *fakeFilmographyStore) GetActress(ctx context.Context, id int) (Actress,
 }
 
 func (s *fakeFilmographyStore) UpsertSourceFilmographyItem(ctx context.Context, item FilmographyItem) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.storedItems = append(s.storedItems, item)
 	if len(s.inserted) == 0 {
 		return true, nil
@@ -51,6 +57,11 @@ func (s *fakeFilmographyStore) UpsertSourceFilmographyItem(ctx context.Context, 
 }
 
 func (s *fakeFilmographyStore) ResolveFilmographyItem(ctx context.Context, item FilmographyItem) (ResolveOutcome, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.resolveErr != nil {
+		return ResolveOutcome{}, s.resolveErr
+	}
 	s.resolvedItems = append(s.resolvedItems, item)
 	if len(s.outcomes) == 0 {
 		return ResolveOutcome{CreatedSupplement: true}, nil
@@ -65,6 +76,88 @@ func (s *fakeFilmographyStore) RefreshResolvedActress(ctx context.Context, actre
 }
 
 func strPtr(v string) *string { return &v }
+
+func TestSupplementActressFilmographyResolvesAllItemsConcurrently(t *testing.T) {
+	// Many works: every one must be upserted + resolved exactly once and the
+	// aggregate counts must be exact regardless of the concurrent ordering.
+	const n = 200
+	items := make([]FilmographyItem, n)
+	insertedFlags := make([]bool, n)
+	outcomes := make([]ResolveOutcome, n)
+	wantInserted, wantMatched := 0, 0
+	for i := 0; i < n; i++ {
+		items[i] = FilmographyItem{
+			Source:           "avbase",
+			SourceMovieID:    fmt.Sprintf("s:CODE-%03d", i),
+			RawNumber:        fmt.Sprintf("CODE-%03d", i),
+			NormalizedNumber: fmt.Sprintf("CODE%03d", i),
+		}
+		if i%2 == 0 {
+			insertedFlags[i] = true
+			wantInserted++
+		}
+		if i%3 == 0 {
+			outcomes[i] = ResolveOutcome{MatchedContentID: "x"}
+			wantMatched++
+		} else {
+			outcomes[i] = ResolveOutcome{CreatedSupplement: true}
+		}
+	}
+	provider := &fakeFilmographyProvider{source: "avbase", items: items}
+	store := &fakeFilmographyStore{
+		actress:      Actress{ID: 7, NameKanji: strPtr("演者")},
+		inserted:     insertedFlags,
+		outcomes:     outcomes,
+		refreshCount: 1,
+	}
+	service := NewFilmographyService(provider, store)
+
+	got, err := service.SupplementActressFilmography(context.Background(), 7)
+	if err != nil {
+		t.Fatalf("returned error: %v", err)
+	}
+	if got.TotalFound != n {
+		t.Fatalf("TotalFound = %d, want %d", got.TotalFound, n)
+	}
+	if len(store.storedItems) != n || len(store.resolvedItems) != n {
+		t.Fatalf("processed stored=%d resolved=%d, want %d each", len(store.storedItems), len(store.resolvedItems), n)
+	}
+	if got.SourceInserted != wantInserted || got.SourceUpdated != n-wantInserted {
+		t.Fatalf("inserted=%d updated=%d, want inserted=%d updated=%d", got.SourceInserted, got.SourceUpdated, wantInserted, n-wantInserted)
+	}
+	if got.MatchedR18 != wantMatched || got.SupplementCreated != n-wantMatched {
+		t.Fatalf("matched=%d created=%d, want matched=%d created=%d", got.MatchedR18, got.SupplementCreated, wantMatched, n-wantMatched)
+	}
+	// Every item resolved exactly once (no dup / no drop under concurrency).
+	seen := map[string]int{}
+	for _, it := range store.resolvedItems {
+		seen[it.SourceMovieID]++
+	}
+	if len(seen) != n {
+		t.Fatalf("distinct resolved items = %d, want %d", len(seen), n)
+	}
+	for id, c := range seen {
+		if c != 1 {
+			t.Fatalf("item %s resolved %d times, want 1", id, c)
+		}
+	}
+}
+
+func TestSupplementActressFilmographyPropagatesResolveError(t *testing.T) {
+	// A hard store error must fail the whole job even under concurrency.
+	boom := errors.New("resolve boom")
+	items := make([]FilmographyItem, 20)
+	outcomes := make([]ResolveOutcome, 20)
+	for i := range items {
+		items[i] = FilmographyItem{Source: "avbase", SourceMovieID: fmt.Sprintf("s:C-%d", i), NormalizedNumber: fmt.Sprintf("C%d", i)}
+	}
+	provider := &fakeFilmographyProvider{source: "avbase", items: items}
+	store := &fakeFilmographyStore{actress: Actress{ID: 8, NameKanji: strPtr("演者")}, outcomes: outcomes, resolveErr: boom}
+	service := NewFilmographyService(provider, store)
+	if _, err := service.SupplementActressFilmography(context.Background(), 8); !errors.Is(err, boom) {
+		t.Fatalf("expected resolve error to propagate, got %v", err)
+	}
+}
 
 func TestSupplementActressFilmographyUsesBestJapaneseName(t *testing.T) {
 	provider := &fakeFilmographyProvider{

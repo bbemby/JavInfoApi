@@ -4,9 +4,17 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 )
 
 var ErrActressNameMissing = errors.New("actress has no usable name")
+
+// filmographyResolveConcurrency bounds how many of an actress's works upsert +
+// resolve at once. Each runs in its own short transaction (ON CONFLICT
+// serializes any same-canonical variant race), so a prolific actress's 1000+
+// works no longer drain strictly one-at-a-time. Kept well under the DB pool
+// (DB_MAX_CONN, default 20) so concurrent requests still get connections.
+const filmographyResolveConcurrency = 6
 
 type FilmographyService struct {
 	provider FilmographyProvider
@@ -59,38 +67,77 @@ func (s *FilmographyService) SupplementActressFilmography(ctx context.Context, a
 		merge = verified
 	}
 
+	var (
+		mu       sync.Mutex
+		firstErr error
+	)
+	wctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	fail := func(err error) {
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = err
+			cancel() // stop launching/processing the rest
+		}
+		mu.Unlock()
+	}
+	sem := make(chan struct{}, filmographyResolveConcurrency)
+	var wg sync.WaitGroup
 	for _, item := range items {
+		item := item
 		item.Source = s.provider.Source()
 		item.LocalActressID = actressID
 		if item.SourceActorName == "" {
 			item.SourceActorName = actressName
 		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-wctx.Done():
+				return
+			}
 
-		inserted, err := s.store.UpsertSourceFilmographyItem(ctx, item)
-		if err != nil {
-			return nil, err
-		}
-		if inserted {
-			result.SourceInserted++
-		} else {
-			result.SourceUpdated++
-		}
+			inserted, err := s.store.UpsertSourceFilmographyItem(wctx, item)
+			if err != nil {
+				fail(err)
+				return
+			}
+			mu.Lock()
+			if inserted {
+				result.SourceInserted++
+			} else {
+				result.SourceUpdated++
+			}
+			mu.Unlock()
 
-		if !merge {
-			result.UnverifiedItems++
-			continue
-		}
+			if !merge {
+				mu.Lock()
+				result.UnverifiedItems++
+				mu.Unlock()
+				return
+			}
 
-		outcome, err := s.store.ResolveFilmographyItem(ctx, item)
-		if err != nil {
-			return nil, err
-		}
-		if outcome.CreatedSupplement {
-			result.SupplementCreated++
-		}
-		if outcome.MatchedContentID != "" {
-			result.MatchedR18++
-		}
+			outcome, err := s.store.ResolveFilmographyItem(wctx, item)
+			if err != nil {
+				fail(err)
+				return
+			}
+			mu.Lock()
+			if outcome.CreatedSupplement {
+				result.SupplementCreated++
+			}
+			if outcome.MatchedContentID != "" {
+				result.MatchedR18++
+			}
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
 	}
 
 	if !merge {
