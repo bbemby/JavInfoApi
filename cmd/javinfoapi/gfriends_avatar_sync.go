@@ -423,8 +423,7 @@ func loadGfriendsFiletree(ctx context.Context, opts gfriendsSyncOptions) (io.Rea
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Accept-Encoding", "gzip")
-	client := &http.Client{Timeout: 60 * time.Second}
+	client := newSourceHTTPClient(60 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err

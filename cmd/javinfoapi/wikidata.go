@@ -12,7 +12,6 @@ import (
 
 var (
 	wikidataCache sync.Map // map[int]*string (actress_id -> japanese name or nil)
-	wikidataHTTP  = &http.Client{Timeout: 5 * time.Second}
 )
 
 // wikidataQueryResponse represents the Wikidata SPARQL JSON response.
@@ -60,7 +59,7 @@ func lookupWikidataJapaneseName(actressID int) *string {
 	}
 	req.Header.Set("User-Agent", "JavInfoApi/1.0")
 
-	resp, err := wikidataHTTP.Do(req)
+	resp, err := newSourceHTTPClient(5 * time.Second).Do(req)
 	if err != nil {
 		wikidataCache.Store(actressID, (*string)(nil))
 		return nil

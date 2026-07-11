@@ -65,6 +65,35 @@ func TestSourceHTTPClientUsesConfiguredProxy(t *testing.T) {
 	}
 }
 
+func TestActressAvatarHealthDefaultClientUsesConfiguredProxy(t *testing.T) {
+	restore := setSourceProxyURLForTest("")
+	defer restore()
+
+	proxyHit := make(chan string, 1)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxyHit <- r.URL.String()
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Content-Length", "1")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer proxy.Close()
+	setSourceProxyURL(proxy.URL)
+
+	result := checkActressAvatarHealth(context.Background(), "http://images.test/avatar.jpg", nil)
+	if result.Status != actressAvatarHealthValid {
+		t.Fatalf("avatar health status = %q error = %q", result.Status, result.Error)
+	}
+
+	select {
+	case got := <-proxyHit:
+		if got != "http://images.test/avatar.jpg" {
+			t.Fatalf("proxy saw URL %q", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("avatar health request did not use configured proxy")
+	}
+}
+
 func TestAVBaseClientUsesSourceHTTPClient(t *testing.T) {
 	restore := setSourceProxyURLForTest("")
 	defer restore()

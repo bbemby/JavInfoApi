@@ -1,9 +1,55 @@
 package main
 
 import (
+	"compress/gzip"
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func TestLoadGfriendsFiletreeUsesSourceHTTPClientAndDecodesGzip(t *testing.T) {
+	restore := setSourceProxyURLForTest("")
+	defer restore()
+
+	const payload = `{"Information":{"Timestamp":1},"Content":{"test":{"name.jpg":"name.jpg?t=1"}}}`
+	requestSeen := make(chan *http.Request, 1)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestSeen <- r.Clone(r.Context())
+		w.Header().Set("Content-Encoding", "gzip")
+		writer := gzip.NewWriter(w)
+		_, _ = writer.Write([]byte(payload))
+		_ = writer.Close()
+	}))
+	defer proxy.Close()
+	setSourceProxyURL(proxy.URL)
+
+	body, err := loadGfriendsFiletree(context.Background(), gfriendsSyncOptions{FiletreeURL: "http://gfriends.test/Filetree.json"})
+	if err != nil {
+		t.Fatalf("loadGfriendsFiletree returned error: %v", err)
+	}
+	defer body.Close()
+	got, err := io.ReadAll(body)
+	if err != nil {
+		t.Fatalf("read response body: %v", err)
+	}
+	if string(got) != payload {
+		t.Fatalf("response body = %q, want decoded JSON", got)
+	}
+
+	select {
+	case req := <-requestSeen:
+		if req.URL.String() != "http://gfriends.test/Filetree.json" {
+			t.Fatalf("proxy saw URL %q", req.URL.String())
+		}
+	case <-context.Background().Done():
+		t.Fatal("source proxy was not used")
+	default:
+		t.Fatal("source proxy was not used")
+	}
+}
 
 func TestPlanGfriendsAvatarOverridesMatchesUniqueJapaneseName(t *testing.T) {
 	filetree := strings.NewReader(`{

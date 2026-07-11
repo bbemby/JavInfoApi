@@ -88,7 +88,7 @@ func checkActressAvatarHealth(ctx context.Context, checkURL string, client *http
 		return actressAvatarHealthCheck{Status: actressAvatarHealthInvalid, Error: "empty check_url"}
 	}
 	if client == nil {
-		client = &http.Client{Timeout: 15 * time.Second}
+		client = newSourceHTTPClient(15 * time.Second)
 	}
 
 	head, err := doActressAvatarHealthRequest(ctx, client, http.MethodHead, checkURL)
@@ -221,7 +221,7 @@ func runActressAvatarHealthVerification(ctx context.Context, cfg Config, opts ac
 		opts.Concurrency = 16
 	}
 	if opts.HTTPClient == nil {
-		opts.HTTPClient = &http.Client{Timeout: 15 * time.Second}
+		opts.HTTPClient = newSourceHTTPClient(15 * time.Second)
 	}
 
 	dbPool, err := initDB(cfg)
@@ -246,7 +246,7 @@ func verifyAndWriteActressAvatarHealth(ctx context.Context, dbPool *pgxpool.Pool
 		opts.Concurrency = 16
 	}
 	if opts.HTTPClient == nil {
-		opts.HTTPClient = &http.Client{Timeout: 15 * time.Second}
+		opts.HTTPClient = newSourceHTTPClient(15 * time.Second)
 	}
 
 	candidates, err := fetchActressAvatarHealthCandidates(ctx, dbPool, opts)
@@ -312,7 +312,7 @@ func verifyActressAvatarHealthCandidates(ctx context.Context, candidates []actre
 	}
 	client := opts.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 15 * time.Second}
+		client = newSourceHTTPClient(15 * time.Second)
 	}
 	result := actressAvatarHealthResult{
 		TotalCandidates: len(candidates),
