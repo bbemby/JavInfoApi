@@ -3,10 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/jackc/pgx/v5"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func (r *supplementRepository) CreateSupplementJob(ctx context.Context, source, jobType string, actressID int) (SupplementJob, bool, error) {
@@ -33,14 +34,11 @@ func (r *supplementRepository) CreateSupplementJob(ctx context.Context, source, 
 
 func (r *supplementRepository) CreateSupplementMovieDetailJob(ctx context.Context, source, sourceMovieID string, localActressID int) (SupplementJob, bool, error) {
 	if existing, err := r.GetActiveSupplementMovieDetailJob(ctx, source, sourceMovieID); err == nil {
-		if localActressID > 0 && existing.LocalActressID == nil {
-			updated, updateErr := r.setSupplementJobLocalActressID(ctx, existing.ID, localActressID)
-			if updateErr != nil {
-				return SupplementJob{}, false, updateErr
-			}
-			return updated, true, nil
+		updated, updateErr := r.ensureSupplementJobLocalActressID(ctx, existing, localActressID)
+		if updateErr != nil {
+			return SupplementJob{}, false, updateErr
 		}
-		return existing, true, nil
+		return updated, true, nil
 	} else if err != pgx.ErrNoRows {
 		return SupplementJob{}, false, err
 	}
@@ -54,10 +52,21 @@ func (r *supplementRepository) CreateSupplementMovieDetailJob(ctx context.Contex
 	`, source, sourceMovieID, localActressID))
 	if err != nil {
 		if existing, existingErr := r.GetActiveSupplementMovieDetailJob(ctx, source, sourceMovieID); existingErr == nil {
-			return existing, true, nil
+			updated, updateErr := r.ensureSupplementJobLocalActressID(ctx, existing, localActressID)
+			if updateErr != nil {
+				return SupplementJob{}, false, updateErr
+			}
+			return updated, true, nil
 		}
 	}
 	return job, false, err
+}
+
+func (r *supplementRepository) ensureSupplementJobLocalActressID(ctx context.Context, job SupplementJob, localActressID int) (SupplementJob, error) {
+	if localActressID <= 0 || job.LocalActressID != nil {
+		return job, nil
+	}
+	return r.setSupplementJobLocalActressID(ctx, job.ID, localActressID)
 }
 
 func (r *supplementRepository) CreateGfriendsAvatarSyncJob(ctx context.Context) (SupplementJob, bool, error) {
@@ -265,6 +274,22 @@ func (r *supplementRepository) MarkStaleActiveSupplementJobsFailed(ctx context.C
 	result, err := r.pool.Exec(ctx, `
 		UPDATE source_fetch_jobs
 		SET status = 'failed', finished_at = NOW(), last_error = 'stale active supplement job recovered'
+		WHERE status = 'running' AND COALESCE(started_at, created_at) < NOW() - ($1 * INTERVAL '1 second')
+	`, int64(olderThan.Seconds()))
+	if err != nil {
+		return 0, err
+	}
+	return int(result.RowsAffected()), nil
+}
+
+func (r *supplementRepository) RequeueStaleActiveSupplementJobs(ctx context.Context, olderThan time.Duration) (int, error) {
+	result, err := r.pool.Exec(ctx, `
+		UPDATE source_fetch_jobs
+		SET status = 'queued',
+			started_at = NULL,
+			finished_at = NULL,
+			next_run_at = NOW(),
+			last_error = 'stale active supplement job requeued after process restart'
 		WHERE status = 'running' AND COALESCE(started_at, created_at) < NOW() - ($1 * INTERVAL '1 second')
 	`, int64(olderThan.Seconds()))
 	if err != nil {

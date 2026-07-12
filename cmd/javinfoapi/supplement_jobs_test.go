@@ -164,6 +164,135 @@ func TestCreateSupplementMovieDetailBatchJobsRejectsExcessiveLimit(t *testing.T)
 	}
 }
 
+func TestNormalizeSupplementMovieDetailBatchIDsTrimsAndDeduplicates(t *testing.T) {
+	got, err := normalizeSupplementMovieDetailBatchIDs([]string{" JUR-418 ", "", "JUR-418", "NAAC-47"}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != "JUR-418" || got[1] != "NAAC-47" {
+		t.Fatalf("normalized ids = %#v, want [JUR-418 NAAC-47]", got)
+	}
+}
+
+func TestNormalizeSupplementMovieDetailBatchIDsEnforcesMaximum(t *testing.T) {
+	if _, err := normalizeSupplementMovieDetailBatchIDs([]string{"A", "B", "C"}, 2); err == nil {
+		t.Fatal("expected excessive explicit id batch to fail")
+	}
+}
+
+func TestCreateSupplementMovieDetailBatchJobsRejectsMalformedJSON(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.POST("/detail/jobs/batch", createSupplementMovieDetailBatchJobs)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/detail/jobs/batch?source=all", strings.NewReader("{bad-json"))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body = %s, want 400", w.Code, w.Body.String())
+	}
+}
+
+func TestCreateSupplementMovieDetailBatchJobsRejectsExplicitEmptyIDs(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.POST("/detail/jobs/batch", createSupplementMovieDetailBatchJobs)
+
+	for _, body := range []string{`{}`, `{"source_movie_ids":[]}`, `{"source_movie_ids":[" "]}`} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/detail/jobs/batch?source=all", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("body %s status = %d response = %s, want 400", body, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestRequeueStaleActiveSupplementJobsPreservesFreshWork(t *testing.T) {
+	withTestDB(t, func(ctx context.Context) {
+		repo := newSupplementRepository(pool)
+		if err := repo.EnsureSupplementRuntimeSchema(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var staleID, freshID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO source_fetch_jobs (
+				source, job_type, source_movie_id, status, started_at, created_at, next_run_at
+			) VALUES ('avbase', 'movie_detail', 'STALE-REQUEUE-TEST', 'running', NOW() - INTERVAL '40 minutes', NOW() - INTERVAL '40 minutes', NOW())
+			RETURNING id
+		`).Scan(&staleID); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO source_fetch_jobs (
+				source, job_type, source_movie_id, status, started_at, created_at, next_run_at
+			) VALUES ('avbase', 'movie_detail', 'FRESH-REQUEUE-TEST', 'running', NOW() - INTERVAL '5 minutes', NOW() - INTERVAL '5 minutes', NOW())
+			RETURNING id
+		`).Scan(&freshID); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), "DELETE FROM source_fetch_jobs WHERE id = ANY($1)", []int64{staleID, freshID})
+		})
+
+		requeued, err := repo.RequeueStaleActiveSupplementJobs(ctx, 35*time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if requeued < 1 {
+			t.Fatalf("requeued = %d, want at least 1", requeued)
+		}
+
+		var staleStatus, freshStatus string
+		var staleStartedAt *time.Time
+		if err := pool.QueryRow(ctx, "SELECT status, started_at FROM source_fetch_jobs WHERE id = $1", staleID).Scan(&staleStatus, &staleStartedAt); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(ctx, "SELECT status FROM source_fetch_jobs WHERE id = $1", freshID).Scan(&freshStatus); err != nil {
+			t.Fatal(err)
+		}
+		if staleStatus != "queued" || staleStartedAt != nil {
+			t.Fatalf("stale job status/start = %s/%v, want queued/nil", staleStatus, staleStartedAt)
+		}
+		if freshStatus != "running" {
+			t.Fatalf("fresh job status = %s, want running", freshStatus)
+		}
+	})
+}
+
+func TestCreateSupplementMovieDetailJobBackfillsActressOnExistingJob(t *testing.T) {
+	withTestDB(t, func(ctx context.Context) {
+		repo := newSupplementRepository(pool)
+		if err := repo.EnsureSupplementRuntimeSchema(ctx); err != nil {
+			t.Fatal(err)
+		}
+		first, existing, err := repo.CreateSupplementMovieDetailJob(ctx, "avbase", "ACTRESS-BACKFILL-TEST", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if existing {
+			t.Fatal("first job unexpectedly existed")
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), "DELETE FROM source_fetch_jobs WHERE id = $1", first.ID)
+		})
+
+		second, existing, err := repo.CreateSupplementMovieDetailJob(ctx, "avbase", "ACTRESS-BACKFILL-TEST", 1020504)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !existing || second.ID != first.ID {
+			t.Fatalf("second job = %#v existing=%v, want reused id %d", second, existing, first.ID)
+		}
+		if second.LocalActressID == nil || *second.LocalActressID != 1020504 {
+			t.Fatalf("local_actress_id = %v, want 1020504", second.LocalActressID)
+		}
+	})
+}
+
 func TestCreateGfriendsAvatarSyncJobQueuesAndReusesActiveJob(t *testing.T) {
 	withTestDB(t, func(ctx context.Context) {
 		if err := newSupplementRepository(pool).EnsureSupplementRuntimeSchema(ctx); err != nil {

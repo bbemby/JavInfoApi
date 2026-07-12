@@ -247,6 +247,11 @@ type SupplementMovieDetailBatchJobResult struct {
 	JobIDs   []int64 `json:"job_ids"`
 }
 
+type SupplementMovieDetailBatchJobRequest struct {
+	SourceMovieIDs []string `json:"source_movie_ids"`
+	LocalActressID int      `json:"actress_id,omitempty"`
+}
+
 type SupplementJobActionResult struct {
 	JobID  int64  `json:"job_id"`
 	Status string `json:"status"`

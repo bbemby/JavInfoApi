@@ -59,6 +59,15 @@ func (a *application) initSupplementRuntime(ctx context.Context) error {
 	if err := supplementSourceHealth.Load(ctx, DefaultSourceRegistry()); err != nil {
 		log.Printf("Failed to load supplement source health: %v", err)
 	}
+	// A process crash cannot run the normal shutdown deferral path. Requeue jobs
+	// older than the longest worker timeout (the avatar sync allows 30 minutes)
+	// plus grace before claiming new work. Marking them failed at 15 minutes
+	// both lost durable work and could race a still-healthy avatar sync.
+	if recovered, err := a.supplementRepo.RequeueStaleActiveSupplementJobs(ctx, 35*time.Minute); err != nil {
+		log.Printf("Failed to recover stale supplement jobs: %v", err)
+	} else if recovered > 0 {
+		log.Printf("Requeued %d stale supplement jobs during startup", recovered)
+	}
 	workerCtx, stopSupplementWorkers := context.WithCancel(context.Background())
 	a.stopSupplementWorkers = stopSupplementWorkers
 	// The 番号-match indexes live on the large, import-replaced derived_video

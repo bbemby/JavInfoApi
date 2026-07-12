@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
-	"github.com/gin-gonic/gin"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 func supplementActressFilmography(c *gin.Context) {
@@ -178,8 +180,25 @@ func createSupplementMovieDetailBatchJobs(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported detail source: " + source})
 		return
 	}
+	request := SupplementMovieDetailBatchJobRequest{}
+	bodyProvided := c.Request.ContentLength != 0
+	if bodyProvided {
+		if err := c.ShouldBindJSON(&request); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+			return
+		}
+	}
+	explicitIDs, err := normalizeSupplementMovieDetailBatchIDs(request.SourceMovieIDs, 5000)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if bodyProvided && len(explicitIDs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "source_movie_ids must contain at least one value"})
+		return
+	}
 	limit := getQueryInt(c, "limit", 20)
-	if limit < 1 || limit > 100 {
+	if len(explicitIDs) == 0 && (limit < 1 || limit > 100) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "limit must be between 1 and 100"})
 		return
 	}
@@ -188,40 +207,60 @@ func createSupplementMovieDetailBatchJobs(c *gin.Context) {
 	defer cancel()
 
 	repo := newSupplementRepository(pool)
-	listSource := source
-	if isAllSource(source) {
-		listSource = ""
+	localActressID := request.LocalActressID
+	if localActressID <= 0 {
+		localActressID = getQueryInt(c, "actress_id", 0)
 	}
-	movies, _, err := repo.ListSupplementMovies(ctx, SupplementMovieQuery{
-		Page:              1,
-		PageSize:          limit,
-		Source:            listSource,
-		Matched:           parseOptionalBoolQuery(c, "matched"),
-		LocalActressID:    getQueryInt(c, "actress_id", 0),
-		Q:                 c.Query("q"),
-		MissingCover:      parseOptionalBoolQuery(c, "missing_cover"),
-		MissingRuntime:    parseOptionalBoolQuery(c, "missing_runtime"),
-		MissingMaker:      parseOptionalBoolQuery(c, "missing_maker"),
-		MissingCategories: parseOptionalBoolQuery(c, "missing_categories"),
-		MaxCompleteness:   getQueryInt(c, "max_completeness", -1),
-	})
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
+	type batchSeed struct {
+		sourceMovieID  string
+		localActressID int
+	}
+	seeds := make([]batchSeed, 0, len(explicitIDs))
+	if len(explicitIDs) > 0 {
+		for _, sourceMovieID := range explicitIDs {
+			seeds = append(seeds, batchSeed{sourceMovieID: sourceMovieID, localActressID: localActressID})
+		}
+	} else {
+		listSource := source
+		if isAllSource(source) {
+			listSource = ""
+		}
+		movies, _, listErr := repo.ListSupplementMovies(ctx, SupplementMovieQuery{
+			Page:              1,
+			PageSize:          limit,
+			Source:            listSource,
+			Matched:           parseOptionalBoolQuery(c, "matched"),
+			LocalActressID:    localActressID,
+			Q:                 c.Query("q"),
+			MissingCover:      parseOptionalBoolQuery(c, "missing_cover"),
+			MissingRuntime:    parseOptionalBoolQuery(c, "missing_runtime"),
+			MissingMaker:      parseOptionalBoolQuery(c, "missing_maker"),
+			MissingCategories: parseOptionalBoolQuery(c, "missing_categories"),
+			MaxCompleteness:   getQueryInt(c, "max_completeness", -1),
+		})
+		if listErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": listErr.Error()})
+			return
+		}
+		for _, movie := range movies {
+			seedID := movieDetailSeedID(movie)
+			seedActressID := 0
+			if movie.LocalActressID != nil {
+				seedActressID = *movie.LocalActressID
+			}
+			seeds = append(seeds, batchSeed{sourceMovieID: seedID, localActressID: seedActressID})
+		}
 	}
 
 	result := SupplementMovieDetailBatchJobResult{JobIDs: []int64{}}
-	for _, movie := range movies {
-		sourceMovieID := movieDetailSeedID(movie)
+	startWorkers := false
+	for _, seed := range seeds {
+		sourceMovieID := seed.sourceMovieID
 		if sourceMovieID == "" {
 			result.Skipped++
 			continue
 		}
-		localActressID := 0
-		if movie.LocalActressID != nil {
-			localActressID = *movie.LocalActressID
-		}
-		job, existing, err := repo.CreateSupplementMovieDetailJob(ctx, source, sourceMovieID, localActressID)
+		job, existing, err := repo.CreateSupplementMovieDetailJob(ctx, source, sourceMovieID, seed.localActressID)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
@@ -233,10 +272,33 @@ func createSupplementMovieDetailBatchJobs(c *gin.Context) {
 		}
 		result.Queued++
 		if shouldStartSupplementJob(job, existing) {
-			notifySupplementJobWorkers()
+			startWorkers = true
 		}
 	}
+	if startWorkers {
+		notifySupplementJobWorkers()
+	}
 	c.JSON(http.StatusAccepted, result)
+}
+
+func normalizeSupplementMovieDetailBatchIDs(values []string, max int) ([]string, error) {
+	seen := map[string]struct{}{}
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		result = append(result, value)
+		if max > 0 && len(result) > max {
+			return nil, fmt.Errorf("source_movie_ids must contain at most %d unique values", max)
+		}
+	}
+	return result, nil
 }
 
 func movieDetailSeedID(movie SupplementMovieSummary) string {
