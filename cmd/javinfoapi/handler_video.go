@@ -152,6 +152,21 @@ func getVideo(c *gin.Context) {
 
 	enrichVideo(&video)
 
+	// Optional magnets: GET /api/v1/videos/:content_id?magnets=1
+	if v := strings.ToLower(strings.TrimSpace(c.Query("magnets"))); v == "1" || v == "true" || v == "yes" {
+		if magnetEnabled() {
+			code := contentID
+			if video.DvdID != nil && strings.TrimSpace(*video.DvdID) != "" {
+				code = strings.TrimSpace(*video.DvdID)
+			}
+			mctx, mcancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+			if ms, err := fetchMagnets(mctx, code); err == nil {
+				video.Magnets = ms
+			}
+			mcancel()
+		}
+	}
+
 	c.JSON(http.StatusOK, video)
 }
 

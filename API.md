@@ -504,6 +504,73 @@ curl -X POST "http://localhost:18080/api/v1/videos/lookup" \
 
 ---
 
+### 磁力相关（新增）
+
+磁力为**按需抓取 + 内存缓存**（不落库）：默认走 sukebei RSS（`https://sukebei.nyaa.si`），若配置了 `JAVDB_CLI_BIN`（javdb-cli 二进制且已登录），会先取 javdb 磁力再与 sukebei 合并、按 hash 去重。排序：中字优先 → 做种数 → 体积。
+
+#### M1. 按番号取磁力
+
+**接口**: `GET /api/v1/magnets`
+
+**参数**:
+
+| 参数 | 类型 | 必填 | 说明 | 示例 |
+|------|------|------|------|------|
+| code | string | 是 | 番号（也可用 `dvd_id` 参数） | `SSIS-001` |
+
+**响应示例**:
+
+```json
+{
+  "code": "SSIS-001",
+  "count": 2,
+  "magnets": [
+    {
+      "name": "SSIS-001 中文字幕 ...",
+      "hash": "30291c52bb72d46affc1574ec01a4e16fc28a292",
+      "magnet": "magnet:?xt=urn:btih:30291c52bb72d46affc1574ec01a4e16fc28a292&dn=...",
+      "size": 2147483648,
+      "size_text": "2.0 GiB",
+      "seeders": 12,
+      "leechers": 3,
+      "date": "Tue, 28 Oct 2025 20:19:51 -0000",
+      "cnsub": true,
+      "hd": true,
+      "source": "sukebei"
+    }
+  ]
+}
+```
+
+#### M2. 按 content_id 取磁力
+
+**接口**: `GET /api/v1/videos/:content_id/magnets`
+
+先查 `derived_video.dvd_id`，查不到时用 content_id 推断番号（如 `ssis00001` → `SSIS-001`）。响应同 M1，额外带 `content_id`。
+
+#### M3. 批量取磁力
+
+**接口**: `POST /api/v1/magnets/batch`
+
+**请求体**: `{"codes": ["SSIS-001", "ABP-002"]}`（最多 50 个，并发 4）
+
+**响应**: `{"count": 2, "results": [{"code": "...", "count": 20, "magnets": [...]}]}`
+
+#### M4. 视频详情附带磁力
+
+`GET /api/v1/videos/:content_id?magnets=1`（或 `magnets=true`）时，详情响应多一个 `magnets` 字段（同 M1 的条目结构）。
+
+#### 相关环境变量
+
+| 变量 | 默认 | 说明 |
+|------|------|------|
+| `MAGNETS_ENABLED` | `true` | 关闭后磁力接口返回 503 |
+| `SUKEBEI_BASE_URL` | `https://sukebei.nyaa.si` | sukebei RSS 地址 |
+| `JAVDB_CLI_BIN` | 空 | javdb-cli 路径（可选，需已 `javdb auth login`） |
+| `MAGNET_CACHE_TTL_SECONDS` | `600` | 磁力内存缓存 TTL |
+
+---
+
 ### 演员相关
 
 ---

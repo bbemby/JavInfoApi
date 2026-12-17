@@ -16,6 +16,7 @@ func newRouter(cfg Config) *gin.Engine {
 	registerSystemRoutes(r, cfg)
 	registerAdminRoutes(r, cfg)
 	registerVideoRoutes(r)
+	registerMagnetRoutes(r)
 	registerActressRoutes(r)
 	registerSupplementRoutes(r, cfg)
 	registerAuxiliaryRoutes(r)

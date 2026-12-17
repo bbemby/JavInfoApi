@@ -26,6 +26,10 @@ type Config struct {
 	CORSAllowOrigins     []string
 	SourceProxyURL       string
 	CFSolverURL          string
+	MagnetsEnabled       bool
+	SukebeiBaseURL       string
+	JavdbCliBin          string
+	MagnetCacheTTLSeconds int32
 }
 
 func loadConfig() Config {
@@ -47,6 +51,10 @@ func loadConfig() Config {
 		CORSAllowOrigins:     getEnvList("CORS_ALLOW_ORIGINS"),
 		SourceProxyURL:       firstConfiguredEnv("JAVINFO_SOURCE_PROXY_URL", "SOURCE_PROXY_URL", "HTTP_PROXY", "HTTPS_PROXY"),
 		CFSolverURL:          firstConfiguredEnv("JAVINFO_CF_SOLVER_URL", "CF_SOLVER_URL"),
+		MagnetsEnabled:       getEnvBool("MAGNETS_ENABLED", true),
+		SukebeiBaseURL:       getEnv("SUKEBEI_BASE_URL", "https://sukebei.nyaa.si"),
+		JavdbCliBin:          firstConfiguredEnv("JAVDB_CLI_BIN", "JAVDB_CLI"),
+		MagnetCacheTTLSeconds: getEnvInt("MAGNET_CACHE_TTL_SECONDS", 600),
 	}
 }
 

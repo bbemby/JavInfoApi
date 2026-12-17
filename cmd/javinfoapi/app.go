@@ -40,6 +40,7 @@ func configureRuntimeFromConfig(cfg Config) {
 	apiResponseCache.SetTTL(time.Duration(cfg.CacheTTLSeconds) * time.Second)
 	setSourceProxyURL(cfg.SourceProxyURL)
 	setSourceCFSolverURL(cfg.CFSolverURL)
+	configureMagnetRuntime(cfg)
 }
 
 func newHTTPServer(cfg Config, handler http.Handler) *http.Server {

@@ -60,6 +60,10 @@ JavInfoApi is configured through environment variables or `.env`.
 | `REQUEST_SLOW_LOG_MS` | `500` | Slow request log threshold in milliseconds. `0` logs every request. |
 | `ENABLE_PPROF` | `false` | Enables `/debug/pprof`; requires token in production. |
 | `CACHE_TTL_SECONDS` | `300` | TTL for low-risk read response cache. `0` disables it. |
+| `MAGNETS_ENABLED` | `true` | Enable the `/api/v1/magnets*` endpoints and `?magnets=1`. |
+| `SUKEBEI_BASE_URL` | `https://sukebei.nyaa.si` | Sukebei base URL for the RSS magnet provider. |
+| `JAVDB_CLI_BIN` | empty | Optional javdb-cli path (logged in); its magnets are merged first. |
+| `MAGNET_CACHE_TTL_SECONDS` | `600` | TTL for the in-memory magnet cache. |
 
 In production, set `APP_ENV=production` and a non-empty
 `SUPPLEMENT_ADMIN_TOKEN`.
@@ -181,6 +185,9 @@ GET  /api/v1/stats
 GET  /api/v1/videos
 GET  /api/v1/videos/search
 GET  /api/v1/videos/{content_id}
+GET  /api/v1/videos/{content_id}/magnets
+GET  /api/v1/magnets?code={dvd_id}
+POST /api/v1/magnets/batch
 POST /api/v1/videos/batch
 POST /api/v1/videos/lookup
 GET  /api/v1/actresses

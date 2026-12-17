@@ -35,6 +35,7 @@ type Video struct {
 	Summary         *string    `json:"summary,omitempty"`
 	Score           *float64   `json:"score,omitempty"`
 	MetaProvider    *string    `json:"meta_provider,omitempty"`
+	Magnets         []Magnet   `json:"magnets,omitempty"`
 }
 
 // Actress represents an actress
