@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 func gbToBytes(gb float64) int64 {
@@ -174,7 +178,7 @@ func TestLiveJavbusMagnets(t *testing.T) {
 	cookieFile := filepath.Join(t.TempDir(), "javbus_cookie.txt")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	items, err := searchJavbusMagnets(ctx, "https://www.javbus.com", cookieFile, "SSIS-001")
+	items, err := searchJavbusMagnets(ctx, "https://www.javbus.com", cookieFile, "", "", "SSIS-001")
 	if err != nil {
 		t.Fatalf("searchJavbusMagnets error: %v", err)
 	}
@@ -184,5 +188,44 @@ func TestLiveJavbusMagnets(t *testing.T) {
 	t.Logf("got %d javbus magnets; first: %s %s %s", len(items), items[0].Hash, items[0].SizeText, items[0].Date)
 	if _, err := os.Stat(cookieFile); err != nil {
 		t.Fatalf("expected dv cookie file to be written: %v", err)
+	}
+}
+
+
+func TestLoadJavbusQuizOverridesAndMatch(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "quiz.json")
+	if err := os.WriteFile(file, []byte(`{"全新的未知题目":"正确选项文本"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	extra := loadJavbusQuizOverrides(file)
+	if len(extra) != 1 {
+		t.Fatalf("overrides = %d, want 1", len(extra))
+	}
+	q := javbusQuestion{Index: "999", Text: "全新的未知题目是什么？",
+		Options: map[string]string{"A": "错误", "B": "正确选项文本"}}
+	if got := javbusAnswerForQuestionWith(q, extra); got != "B" {
+		t.Fatalf("answer = %q, want B", got)
+	}
+	// bad json -> nil, no panic
+	bad := filepath.Join(dir, "bad.json")
+	_ = os.WriteFile(bad, []byte(`{not json`), 0o600)
+	if got := loadJavbusQuizOverrides(bad); got != nil {
+		t.Fatalf("bad json should return nil, got %v", got)
+	}
+}
+
+func TestGetJavbusStatusHandler(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.GET("/api/v1/magnets/javbus/status", getJavbusStatus)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/magnets/javbus/status", nil)
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), `"unknown_questions"`) {
+		t.Fatalf("body = %s", w.Body.String())
 	}
 }

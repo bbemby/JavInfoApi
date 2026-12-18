@@ -33,6 +33,8 @@ type Config struct {
 	JavbusMagnetsEnabled bool
 	JavbusBaseURL        string
 	JavbusCookieFile     string
+	JavbusQuizFile       string
+	JavbusDVCookie       string
 }
 
 func loadConfig() Config {
@@ -60,7 +62,9 @@ func loadConfig() Config {
 		MagnetCacheTTLSeconds: getEnvInt("MAGNET_CACHE_TTL_SECONDS", 600),
 		JavbusMagnetsEnabled: getEnvBool("JAVBUS_MAGNETS_ENABLED", true),
 		JavbusBaseURL:        getEnv("JAVBUS_BASE_URL", "https://www.javbus.com"),
-		JavbusCookieFile:     getEnv("JAVBUS_COOKIE_FILE", ""),
+		JavbusCookieFile:     getEnv("JAVBUS_COOKIE_FILE", "data/javbus_dv_cookie.txt"),
+		JavbusQuizFile:       getEnv("JAVBUS_QUIZ_FILE", ""),
+		JavbusDVCookie:       getEnv("JAVBUS_DV_COOKIE", ""),
 	}
 }
 

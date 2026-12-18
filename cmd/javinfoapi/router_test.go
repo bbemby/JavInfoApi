@@ -26,6 +26,7 @@ func TestNewRouterRegistersExpectedRoutes(t *testing.T) {
 		"GET /api/v1/videos/:content_id/magnets",
 		"GET /api/v1/magnets",
 		"POST /api/v1/magnets/batch",
+		"GET /api/v1/magnets/javbus/status",
 		"GET /api/v1/catalog/videos",
 		"GET /api/v1/catalog/videos/:catalog_id",
 		"POST /api/v1/videos/batch",

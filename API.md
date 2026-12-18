@@ -558,7 +558,14 @@ curl -X POST "http://localhost:18080/api/v1/videos/lookup" \
 
 **响应**: `{"count": 2, "results": [{"code": "...", "count": 20, "magnets": [...]}]}`
 
-#### M4. 视频详情附带磁力
+#### M4. JavBus 解题状态
+
+**接口**: `GET /api/v1/magnets/javbus/status`
+
+返回 `{enabled, base_url, verified, cookie_file, cookie_file_exists, quiz_file, dv_cookie_from_env, unknown_questions, last_error}`。
+`unknown_questions` 是答题时遇到的题库外题目（同时写日志），把它加进 `JAVBUS_QUIZ_FILE` 即可，无需重启/重编译。
+
+#### M5. 视频详情附带磁力
 
 `GET /api/v1/videos/:content_id?magnets=1`（或 `magnets=true`）时，详情响应多一个 `magnets` 字段（同 M1 的条目结构）。
 
@@ -572,7 +579,9 @@ curl -X POST "http://localhost:18080/api/v1/videos/lookup" \
 | `MAGNET_CACHE_TTL_SECONDS` | `600` | 磁力内存缓存 TTL |
 | `JAVBUS_MAGNETS_ENABLED` | `true` | 是否启用 JavBus 磁力源 |
 | `JAVBUS_BASE_URL` | `https://www.javbus.com` | JavBus 地址 |
-| `JAVBUS_COOKIE_FILE` | 空 | `dv=1` cookie 持久化文件（可选） |
+| `JAVBUS_COOKIE_FILE` | `data/javbus_dv_cookie.txt` | `dv=1` cookie 持久化文件（设空关闭） |
+| `JAVBUS_QUIZ_FILE` | 空 | 可选 JSON 文件 `{"题目关键词": "正确选项文本"}`，不改代码即可加题 |
+| `JAVBUS_DV_COOKIE` | 空 | 直接给 `dv=1`，完全跳过答题（题库变了时的逃生口） |
 
 ---
 

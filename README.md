@@ -66,7 +66,9 @@ JavInfoApi is configured through environment variables or `.env`.
 | `MAGNET_CACHE_TTL_SECONDS` | `600` | TTL for the in-memory magnet cache. |
 | `JAVBUS_MAGNETS_ENABLED` | `true` | JavBus magnet provider (auto-solves the driver-verify quiz once). |
 | `JAVBUS_BASE_URL` | `https://www.javbus.com` | JavBus base URL. |
-| `JAVBUS_COOKIE_FILE` | empty | Optional path to persist the `dv=1` cookie across restarts. |
+| `JAVBUS_COOKIE_FILE` | `data/javbus_dv_cookie.txt` | Where to persist the `dv=1` cookie across restarts (set empty to disable). |
+| `JAVBUS_QUIZ_FILE` | empty | Optional JSON file `{"question keyword": "answer text"}` adding quiz answers without a rebuild. |
+| `JAVBUS_DV_COOKIE` | empty | Supply `dv=1` directly (skips the quiz entirely; useful when the quiz changes). |
 
 In production, set `APP_ENV=production` and a non-empty
 `SUPPLEMENT_ADMIN_TOKEN`.

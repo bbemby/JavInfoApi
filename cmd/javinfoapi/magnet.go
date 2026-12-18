@@ -47,6 +47,8 @@ type magnetRuntimeConfig struct {
 	javbusEnabled  bool
 	javbusBaseURL  string
 	javbusCookie   string
+	javbusQuizFile string
+	javbusDVCookie string
 	cacheTTL       time.Duration
 }
 
@@ -71,6 +73,8 @@ func configureMagnetRuntime(cfg Config) {
 		magnetRuntime.javbusBaseURL = strings.TrimRight(strings.TrimSpace(cfg.JavbusBaseURL), "/")
 	}
 	magnetRuntime.javbusCookie = strings.TrimSpace(cfg.JavbusCookieFile)
+	magnetRuntime.javbusQuizFile = strings.TrimSpace(cfg.JavbusQuizFile)
+	magnetRuntime.javbusDVCookie = strings.TrimSpace(cfg.JavbusDVCookie)
 	if cfg.MagnetCacheTTLSeconds > 0 {
 		magnetRuntime.cacheTTL = time.Duration(cfg.MagnetCacheTTLSeconds) * time.Second
 	}
@@ -88,10 +92,11 @@ func magnetSettingsSnapshot() (baseURL, javdbBin string, ttl time.Duration) {
 	return magnetRuntime.sukebeiBaseURL, magnetRuntime.javdbCliBin, magnetRuntime.cacheTTL
 }
 
-func javbusSettingsSnapshot() (enabled bool, baseURL, cookieFile string) {
+func javbusSettingsSnapshot() (enabled bool, baseURL, cookieFile, quizFile, dvCookie string) {
 	magnetRuntime.mu.RLock()
 	defer magnetRuntime.mu.RUnlock()
-	return magnetRuntime.javbusEnabled, magnetRuntime.javbusBaseURL, magnetRuntime.javbusCookie
+	return magnetRuntime.javbusEnabled, magnetRuntime.javbusBaseURL,
+		magnetRuntime.javbusCookie, magnetRuntime.javbusQuizFile, magnetRuntime.javbusDVCookie
 }
 
 // ---- in-memory cache --------------------------------------------------------
@@ -459,8 +464,8 @@ func fetchMagnets(ctx context.Context, code string) ([]Magnet, error) {
 			groups = append(groups, items)
 		}
 	}
-	if jbEnabled, jbBase, jbCookie := javbusSettingsSnapshot(); jbEnabled {
-		if items, err := searchJavbusMagnets(ctx, jbBase, jbCookie, code); err != nil {
+	if jbEnabled, jbBase, jbCookie, jbQuizFile, jbDVCookie := javbusSettingsSnapshot(); jbEnabled {
+		if items, err := searchJavbusMagnets(ctx, jbBase, jbCookie, jbQuizFile, jbDVCookie, code); err != nil {
 			errs = append(errs, err.Error())
 		} else if len(items) > 0 {
 			groups = append(groups, items)
@@ -608,4 +613,5 @@ func registerMagnetRoutes(r gin.IRouter) {
 	r.GET("/api/v1/magnets", getMagnetsByCode)
 	r.POST("/api/v1/magnets/batch", batchGetMagnets)
 	r.GET("/api/v1/videos/:content_id/magnets", getVideoMagnets)
+	r.GET("/api/v1/magnets/javbus/status", getJavbusStatus)
 }

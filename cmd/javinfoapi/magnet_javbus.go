@@ -2,19 +2,24 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
 	"io"
+	"log"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 // JavBus magnet provider.
@@ -116,9 +121,45 @@ func parseJavbusQuiz(body string) []javbusQuestion {
 	return out
 }
 
+type javbusQuizEntry struct{ Key, Answer string }
+
+// loadJavbusQuizOverrides reads an optional JSON file of {"question keyword": "answer text"}
+// so new questions can be added without rebuilding the binary (JAVBUS_QUIZ_FILE).
+func loadJavbusQuizOverrides(path string) []javbusQuizEntry {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var m map[string]string
+	if err := json.Unmarshal(data, &m); err != nil {
+		log.Printf("javbus quiz file %s: invalid JSON: %v", path, err)
+		return nil
+	}
+	out := make([]javbusQuizEntry, 0, len(m))
+	for k, v := range m {
+		if strings.TrimSpace(k) != "" && strings.TrimSpace(v) != "" {
+			out = append(out, javbusQuizEntry{Key: k, Answer: v})
+		}
+	}
+	return out
+}
+
 func javbusAnswerForQuestion(q javbusQuestion) string {
+	return javbusAnswerForQuestionWith(q, nil)
+}
+
+func javbusAnswerForQuestionWith(q javbusQuestion, extra []javbusQuizEntry) string {
 	normText := normalizeQuizText(q.Text)
-	for _, entry := range javbusQuizAnswers {
+	entries := make([]javbusQuizEntry, 0, len(extra)+len(javbusQuizAnswers))
+	entries = append(entries, extra...)
+	for _, e := range javbusQuizAnswers {
+		entries = append(entries, javbusQuizEntry{Key: e.Key, Answer: e.Answer})
+	}
+	for _, entry := range entries {
 		if !strings.Contains(normText, normalizeQuizText(entry.Key)) {
 			continue
 		}
@@ -135,6 +176,44 @@ func javbusAnswerForQuestion(q javbusQuestion) string {
 		}
 	}
 	return ""
+}
+
+// ---- solver state (for /api/v1/magnets/javbus/status) ----------------------
+
+type javbusSolverState struct {
+	mu        sync.Mutex
+	unknown   []string
+	lastError string
+}
+
+var javbusSolver = &javbusSolverState{}
+
+func (s *javbusSolverState) noteUnknown(question string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, q := range s.unknown {
+		if q == question {
+			return
+		}
+	}
+	if len(s.unknown) >= 50 {
+		s.unknown = s.unknown[1:]
+	}
+	s.unknown = append(s.unknown, question)
+}
+
+func (s *javbusSolverState) setError(msg string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastError = msg
+}
+
+func (s *javbusSolverState) snapshot() (unknown []string, lastError string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, len(s.unknown))
+	copy(out, s.unknown)
+	return out, s.lastError
 }
 
 func parseJavbusSizeBytes(text string) int64 {
@@ -289,16 +368,41 @@ func (c *javbusMagnetClient) saveDVCookieFile(path string) {
 	if strings.TrimSpace(path) == "" {
 		return
 	}
-	_ = os.WriteFile(path, []byte("1\n"), 0o600)
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		_ = os.MkdirAll(dir, 0o755)
+	}
+	if err := os.WriteFile(path, []byte("1\n"), 0o600); err != nil {
+		log.Printf("javbus: save cookie file %s: %v", path, err)
+	}
+}
+
+// setDVCookieFromEnv applies an operator-supplied dv cookie (JAVBUS_DV_COOKIE=1)
+// so the quiz does not need to be solved at all.
+func (c *javbusMagnetClient) setDVCookieFromEnv(baseURL, value string) bool {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return false
+	}
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	c.jar.SetCookies(u, []*http.Cookie{{Name: "dv", Value: value, Path: "/"}})
+	return true
 }
 
 // ensureVerified solves the driver-verify quiz if we don't have a dv cookie.
-func (c *javbusMagnetClient) ensureVerified(ctx context.Context, baseURL, cookieFile string) error {
+func (c *javbusMagnetClient) ensureVerified(ctx context.Context, baseURL, cookieFile, quizFile, dvCookie string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	baseURL = strings.TrimRight(baseURL, "/")
 	if c.verified || c.hasDVCookie(baseURL) {
 		c.verified = true
+		return nil
+	}
+	if c.setDVCookieFromEnv(baseURL, dvCookie) {
+		c.verified = true
+		c.lastVerify = time.Now()
 		return nil
 	}
 	if c.loadDVCookieFile(baseURL, cookieFile) {
@@ -308,29 +412,36 @@ func (c *javbusMagnetClient) ensureVerified(ctx context.Context, baseURL, cookie
 
 	verifyURL := baseURL + "/doc/driver-verify?referer=" + url.QueryEscape(baseURL+"/")
 	if _, _, err := c.do(ctx, http.MethodGet, verifyURL, nil, ""); err != nil {
+		javbusSolver.setError(err.Error())
 		return fmt.Errorf("javbus verify page: %w", err)
 	}
 	// Step 1: age confirmation.
 	if _, _, err := c.do(ctx, http.MethodPost, verifyURL, url.Values{"Submit": {"確認"}}, ""); err != nil {
+		javbusSolver.setError(err.Error())
 		return fmt.Errorf("javbus age confirm: %w", err)
 	}
 	// Step 2: quiz (retry with fresh questions if any answer is unknown).
+	extraEntries := loadJavbusQuizOverrides(quizFile)
 	quizURL := baseURL + "/doc/driver-verify.php?referer=" + url.QueryEscape(baseURL+"/")
 	for attempt := 0; attempt < 4; attempt++ {
 		_, body, err := c.do(ctx, http.MethodGet, verifyURL, nil, "")
 		if err != nil {
+			javbusSolver.setError(err.Error())
 			return fmt.Errorf("javbus quiz page: %w", err)
 		}
 		questions := parseJavbusQuiz(body)
 		if len(questions) == 0 {
+			javbusSolver.setError("no quiz questions found")
 			return errors.New("javbus: no quiz questions found")
 		}
 		form := url.Values{"submit": {"question"}}
 		ok := true
 		for _, q := range questions {
-			letter := javbusAnswerForQuestion(q)
+			letter := javbusAnswerForQuestionWith(q, extraEntries)
 			if letter == "" {
 				ok = false
+				javbusSolver.noteUnknown(q.Text)
+				log.Printf("javbus: unknown quiz question (add it to JAVBUS_QUIZ_FILE): %s", q.Text)
 				break
 			}
 			form.Set(fmt.Sprintf("userAnswers[%s]", q.Index), letter)
@@ -339,26 +450,60 @@ func (c *javbusMagnetClient) ensureVerified(ctx context.Context, baseURL, cookie
 			continue // refresh page and get another random set
 		}
 		if _, _, err := c.do(ctx, http.MethodPost, quizURL, form, verifyURL); err != nil {
+			javbusSolver.setError(err.Error())
 			return fmt.Errorf("javbus quiz submit: %w", err)
 		}
 		if c.hasDVCookie(baseURL) {
 			c.verified = true
 			c.lastVerify = time.Now()
 			c.saveDVCookieFile(cookieFile)
+			javbusSolver.setError("")
 			return nil
 		}
 	}
+	javbusSolver.setError("failed to pass driver verification")
 	return errors.New("javbus: failed to pass driver verification")
+}
+
+// isVerified reports whether we currently hold a dv=1 cookie.
+func (c *javbusMagnetClient) isVerified(baseURL string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.verified || c.hasDVCookie(strings.TrimRight(baseURL, "/"))
+}
+
+// getJavbusStatus exposes solver/cookie state for monitoring.
+func getJavbusStatus(c *gin.Context) {
+	enabled, baseURL, cookieFile, quizFile, dvCookie := javbusSettingsSnapshot()
+	unknown, lastError := javbusSolver.snapshot()
+	verified := javbusMagnets.isVerified(baseURL)
+	cookieFileExists := false
+	if strings.TrimSpace(cookieFile) != "" {
+		if _, err := os.Stat(cookieFile); err == nil {
+			cookieFileExists = true
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"enabled":             enabled,
+		"base_url":            baseURL,
+		"verified":            verified,
+		"cookie_file":         cookieFile,
+		"cookie_file_exists":  cookieFileExists,
+		"quiz_file":           quizFile,
+		"dv_cookie_from_env":  strings.TrimSpace(dvCookie) != "",
+		"unknown_questions":   unknown,
+		"last_error":          lastError,
+	})
 }
 
 // searchJavbusMagnets searches a code, loads the detail page and fetches the
 // magnet table via the AJAX endpoint.
-func searchJavbusMagnets(ctx context.Context, baseURL, cookieFile, code string) ([]Magnet, error) {
+func searchJavbusMagnets(ctx context.Context, baseURL, cookieFile, quizFile, dvCookie, code string) ([]Magnet, error) {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if baseURL == "" {
 		return nil, errors.New("javbus: empty base url")
 	}
-	if err := javbusMagnets.ensureVerified(ctx, baseURL, cookieFile); err != nil {
+	if err := javbusMagnets.ensureVerified(ctx, baseURL, cookieFile, quizFile, dvCookie); err != nil {
 		return nil, err
 	}
 
