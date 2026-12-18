@@ -30,6 +30,9 @@ type Config struct {
 	SukebeiBaseURL       string
 	JavdbCliBin          string
 	MagnetCacheTTLSeconds int32
+	JavbusMagnetsEnabled bool
+	JavbusBaseURL        string
+	JavbusCookieFile     string
 }
 
 func loadConfig() Config {
@@ -55,6 +58,9 @@ func loadConfig() Config {
 		SukebeiBaseURL:       getEnv("SUKEBEI_BASE_URL", "https://sukebei.nyaa.si"),
 		JavdbCliBin:          firstConfiguredEnv("JAVDB_CLI_BIN", "JAVDB_CLI"),
 		MagnetCacheTTLSeconds: getEnvInt("MAGNET_CACHE_TTL_SECONDS", 600),
+		JavbusMagnetsEnabled: getEnvBool("JAVBUS_MAGNETS_ENABLED", true),
+		JavbusBaseURL:        getEnv("JAVBUS_BASE_URL", "https://www.javbus.com"),
+		JavbusCookieFile:     getEnv("JAVBUS_COOKIE_FILE", ""),
 	}
 }
 

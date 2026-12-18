@@ -64,6 +64,9 @@ JavInfoApi is configured through environment variables or `.env`.
 | `SUKEBEI_BASE_URL` | `https://sukebei.nyaa.si` | Sukebei base URL for the RSS magnet provider. |
 | `JAVDB_CLI_BIN` | empty | Optional javdb-cli path (logged in); its magnets are merged first. |
 | `MAGNET_CACHE_TTL_SECONDS` | `600` | TTL for the in-memory magnet cache. |
+| `JAVBUS_MAGNETS_ENABLED` | `true` | JavBus magnet provider (auto-solves the driver-verify quiz once). |
+| `JAVBUS_BASE_URL` | `https://www.javbus.com` | JavBus base URL. |
+| `JAVBUS_COOKIE_FILE` | empty | Optional path to persist the `dv=1` cookie across restarts. |
 
 In production, set `APP_ENV=production` and a non-empty
 `SUPPLEMENT_ADMIN_TOKEN`.

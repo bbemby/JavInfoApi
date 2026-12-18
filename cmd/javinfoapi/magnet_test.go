@@ -180,10 +180,12 @@ func TestGetMagnetsByCodeHandler(t *testing.T) {
 	oldBase := magnetRuntime.sukebeiBaseURL
 	oldBin := magnetRuntime.javdbCliBin
 	oldTTL := magnetRuntime.cacheTTL
+	oldJavbus := magnetRuntime.javbusEnabled
 	magnetRuntime.enabled = true
 	magnetRuntime.sukebeiBaseURL = srv.URL
 	magnetRuntime.javdbCliBin = ""
 	magnetRuntime.cacheTTL = time.Minute
+	magnetRuntime.javbusEnabled = false
 	magnetCache.Lock()
 	magnetCache.entries = map[string]magnetCacheEntry{}
 	magnetCache.Unlock()
@@ -192,6 +194,7 @@ func TestGetMagnetsByCodeHandler(t *testing.T) {
 		magnetRuntime.sukebeiBaseURL = oldBase
 		magnetRuntime.javdbCliBin = oldBin
 		magnetRuntime.cacheTTL = oldTTL
+		magnetRuntime.javbusEnabled = oldJavbus
 		magnetCache.Lock()
 		magnetCache.entries = map[string]magnetCacheEntry{}
 		magnetCache.Unlock()
@@ -273,9 +276,11 @@ func TestLiveFetchMagnets(t *testing.T) {
 	oldBase := magnetRuntime.sukebeiBaseURL
 	oldBin := magnetRuntime.javdbCliBin
 	oldTTL := magnetRuntime.cacheTTL
+	oldJavbus := magnetRuntime.javbusEnabled
 	magnetRuntime.sukebeiBaseURL = "https://sukebei.nyaa.si"
 	magnetRuntime.javdbCliBin = ""
 	magnetRuntime.cacheTTL = time.Minute
+	magnetRuntime.javbusEnabled = true
 	magnetCache.Lock()
 	magnetCache.entries = map[string]magnetCacheEntry{}
 	magnetCache.Unlock()
@@ -283,6 +288,7 @@ func TestLiveFetchMagnets(t *testing.T) {
 		magnetRuntime.sukebeiBaseURL = oldBase
 		magnetRuntime.javdbCliBin = oldBin
 		magnetRuntime.cacheTTL = oldTTL
+		magnetRuntime.javbusEnabled = oldJavbus
 		magnetCache.Lock()
 		magnetCache.entries = map[string]magnetCacheEntry{}
 		magnetCache.Unlock()

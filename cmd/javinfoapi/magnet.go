@@ -35,7 +35,7 @@ type Magnet struct {
 	Source   string `json:"source"`
 }
 
-const magnetMaxResults = 20
+const magnetMaxResults = 50
 
 // ---- runtime settings -------------------------------------------------------
 
@@ -44,12 +44,17 @@ type magnetRuntimeConfig struct {
 	enabled        bool
 	sukebeiBaseURL string
 	javdbCliBin    string
+	javbusEnabled  bool
+	javbusBaseURL  string
+	javbusCookie   string
 	cacheTTL       time.Duration
 }
 
 var magnetRuntime = &magnetRuntimeConfig{
 	enabled:        true,
 	sukebeiBaseURL: "https://sukebei.nyaa.si",
+	javbusEnabled:  true,
+	javbusBaseURL:  "https://www.javbus.com",
 	cacheTTL:       10 * time.Minute,
 }
 
@@ -61,6 +66,11 @@ func configureMagnetRuntime(cfg Config) {
 		magnetRuntime.sukebeiBaseURL = strings.TrimRight(strings.TrimSpace(cfg.SukebeiBaseURL), "/")
 	}
 	magnetRuntime.javdbCliBin = strings.TrimSpace(cfg.JavdbCliBin)
+	magnetRuntime.javbusEnabled = cfg.JavbusMagnetsEnabled
+	if strings.TrimSpace(cfg.JavbusBaseURL) != "" {
+		magnetRuntime.javbusBaseURL = strings.TrimRight(strings.TrimSpace(cfg.JavbusBaseURL), "/")
+	}
+	magnetRuntime.javbusCookie = strings.TrimSpace(cfg.JavbusCookieFile)
 	if cfg.MagnetCacheTTLSeconds > 0 {
 		magnetRuntime.cacheTTL = time.Duration(cfg.MagnetCacheTTLSeconds) * time.Second
 	}
@@ -76,6 +86,12 @@ func magnetSettingsSnapshot() (baseURL, javdbBin string, ttl time.Duration) {
 	magnetRuntime.mu.RLock()
 	defer magnetRuntime.mu.RUnlock()
 	return magnetRuntime.sukebeiBaseURL, magnetRuntime.javdbCliBin, magnetRuntime.cacheTTL
+}
+
+func javbusSettingsSnapshot() (enabled bool, baseURL, cookieFile string) {
+	magnetRuntime.mu.RLock()
+	defer magnetRuntime.mu.RUnlock()
+	return magnetRuntime.javbusEnabled, magnetRuntime.javbusBaseURL, magnetRuntime.javbusCookie
 }
 
 // ---- in-memory cache --------------------------------------------------------
@@ -438,6 +454,13 @@ func fetchMagnets(ctx context.Context, code string) ([]Magnet, error) {
 	var errs []string
 	if javdbBin != "" {
 		if items, err := searchJavdbCli(ctx, javdbBin, code); err != nil {
+			errs = append(errs, err.Error())
+		} else if len(items) > 0 {
+			groups = append(groups, items)
+		}
+	}
+	if jbEnabled, jbBase, jbCookie := javbusSettingsSnapshot(); jbEnabled {
+		if items, err := searchJavbusMagnets(ctx, jbBase, jbCookie, code); err != nil {
 			errs = append(errs, err.Error())
 		} else if len(items) > 0 {
 			groups = append(groups, items)

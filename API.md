@@ -506,7 +506,9 @@ curl -X POST "http://localhost:18080/api/v1/videos/lookup" \
 
 ### 磁力相关（新增）
 
-磁力为**按需抓取 + 内存缓存**（不落库）：默认走 sukebei RSS（`https://sukebei.nyaa.si`），若配置了 `JAVDB_CLI_BIN`（javdb-cli 二进制且已登录），会先取 javdb 磁力再与 sukebei 合并、按 hash 去重。排序：中字优先 → 做种数 → 体积。
+磁力为**按需抓取 + 内存缓存**（不落库）：按顺序取 `javdb-cli`（若配置 `JAVDB_CLI_BIN`）→ **JavBus** → sukebei RSS（`https://sukebei.nyaa.si`），按 hash 合并去重。排序：中字优先 → 做种数 → 体积（最多 50 条）。
+
+**JavBus 说明**：javbus.com 对机房 IP 有「年龄确认 + 5 道驾考题」门（`/doc/driver-verify`），答对后下发 `dv=1` cookie（一年有效）。本服务内置 20 道题库自动答题，一次通过后 cookie 存内存（配置 `JAVBUS_COOKIE_FILE` 可落盘复用），随后调 `ajax/uncledatoolsbyajax.php?gid=&uc=&img=` 取磁力表。JavBus 磁力无中字/做种数字段，只有 `高清` 标记。
 
 #### M1. 按番号取磁力
 
@@ -568,6 +570,9 @@ curl -X POST "http://localhost:18080/api/v1/videos/lookup" \
 | `SUKEBEI_BASE_URL` | `https://sukebei.nyaa.si` | sukebei RSS 地址 |
 | `JAVDB_CLI_BIN` | 空 | javdb-cli 路径（可选，需已 `javdb auth login`） |
 | `MAGNET_CACHE_TTL_SECONDS` | `600` | 磁力内存缓存 TTL |
+| `JAVBUS_MAGNETS_ENABLED` | `true` | 是否启用 JavBus 磁力源 |
+| `JAVBUS_BASE_URL` | `https://www.javbus.com` | JavBus 地址 |
+| `JAVBUS_COOKIE_FILE` | 空 | `dv=1` cookie 持久化文件（可选） |
 
 ---
 
